@@ -28,15 +28,15 @@ def orc():
 
 
 def test_criar_vem_com_uma_etapa(orc):
-    assert orc['referencia'] == '2026-08' and len(orc['etapas']) == 1 and orc['total'] == 0
+    assert orc['referencia'] == '2026-09' and len(orc['etapas']) == 1 and orc['total'] == 0
 
 
 def test_item_usa_preco_da_base_e_aplica_bdi(orc):
     o = c.post(f"/api/orcamentos/{orc['id']}/itens", json={'tipo': 'servico', 'base': 'ORSE', 'codigo': '00003', 'quantidade': 100}).json()
     i = itens_de(o)[0]
-    assert i['custo_unit'] == 4.90 and i['preco_unit'] == 6.13  # 4,90 × 1,25 = 6,125 → 6,13
-    assert i['total'] == 613.00 and o['custo_total'] == 490.00 and o['valor_bdi'] == 123.00
-    assert i['referencia'] == '2026-08' and o['desatualizado'] is False
+    assert i['custo_unit'] == 4.91 and i['preco_unit'] == 6.14  # 4,91 × 1,25 = 6,1375 → 6,14
+    assert i['total'] == 614.00 and o['custo_total'] == 491.00 and o['valor_bdi'] == 123.00
+    assert i['referencia'] == '2026-09' and o['desatualizado'] is False
     # sem etapa indicada, o serviço entra numa etapa criada dentro da célula (nunca solto na célula)
     assert i['numero'] == '1.1.1' and [(e['titulo'], e['nivel']) for e in o['etapas']] == [('Obra', 1), ('Serviços preliminares', 2)]
 
@@ -45,9 +45,9 @@ def test_bdi_e_quantidade_recalculam(orc):
     o = c.post(f"/api/orcamentos/{orc['id']}/itens", json={'tipo': 'servico', 'base': 'ORSE', 'codigo': '00003', 'quantidade': 10}).json()
     iid = itens_de(o)[0]['id']
     o = c.patch(f"/api/itens/{iid}", json={'quantidade': 20}).json()
-    assert itens_de(o)[0]['total'] == 122.60
+    assert itens_de(o)[0]['total'] == 122.80
     o = c.patch(f"/api/orcamentos/{orc['id']}", json={'bdi': 0}).json()
-    assert o['total'] == 98.00
+    assert o['total'] == 98.20
 
 
 def test_codigo_inexistente_e_sem_preco(orc):
@@ -106,23 +106,23 @@ def _envelhecer(oid, itens):
         db.execute("UPDATE orcamento SET referencia = '2026-05' WHERE id = ?", (oid,))
 
 
-def test_atualizar_orcamento_de_maio_para_agosto(orc):
+def test_atualizar_orcamento_de_maio_para_o_mais_recente(orc):
     oid = orc['id']
     _envelhecer(oid, [('servico', 'ORSE', '00003', 100, 4.90), ('servico', 'SINAPI', '103335', 10, 139.37)])
     o = c.get(f'/api/orcamentos/{oid}').json()
     assert o['desatualizado'] is True and o['total'] == 613.00 + 1742.10  # 100 × 6,13 + 10 × 174,21
     sim = c.get(f'/api/orcamentos/{oid}/atualizacao').json()
-    # atualizar para o mais recente: cada item vai ao mês mais novo da sua base (ORSE agosto; SINAPI o último carregado)
+    # atualizar para o mais recente: cada item vai ao mês mais novo da sua base (ORSE setembro; SINAPI o último carregado)
     ultimo = c.get('/api/referencia').json()['referencias'][-1]['id']
     assert sim['referencia'] == ultimo and sim['total_antes'] == o['total']
-    assert [l['codigo'] for l in sim['itens']] == ['00003'] and sim['itens'][0]['custo_unit_depois'] == 4.90
+    assert [l['codigo'] for l in sim['itens']] == ['00003'] and sim['itens'][0]['custo_unit_depois'] == 4.91
     assert sim['sem_preco'][0]['codigo'] == '103335' and sim['sem_preco'][0]['motivo'] == 'saiu da base'
-    assert sim['total_depois'] == 613.00 + 1742.10
+    assert sim['total_depois'] == 614.00 + 1742.10
     n = c.post(f'/api/orcamentos/{oid}/atualizar').json()
     itens = {i['codigo']: i for i in itens_de(n)}
-    assert itens['00003']['referencia'] == '2026-08' and itens['00003']['custo_unit'] == 4.90
+    assert itens['00003']['referencia'] == '2026-09' and itens['00003']['custo_unit'] == 4.91
     assert itens['103335']['referencia'] == '2026-05' and itens['103335']['custo_unit'] == 139.37  # preço antigo preservado
-    # a data-base do orçamento passa a ser a pedida (a mais recente); o item da ORSE fica com o mês dele (agosto)
+    # a data-base do orçamento passa a ser a pedida (a mais recente); o item da ORSE fica com o mês dele (setembro)
     assert n['referencia'] == ultimo and n['total'] == sim['total_depois']
 
 
@@ -146,7 +146,7 @@ def test_orcamento_de_maio_usa_precos_de_maio():
 
 def test_item_que_nao_existe_no_mes_do_orcamento(orc):
     r = c.post(f"/api/orcamentos/{orc['id']}/itens", json={'tipo': 'servico', 'base': 'SINAPI', 'codigo': '103335', 'quantidade': 1})
-    assert r.status_code == 404 and 'agosto/2026' in r.json()['detail']
+    assert r.status_code == 404 and 'não existe em setembro/2026' in r.json()['detail']
 
 
 def test_mudar_data_base_do_orcamento():

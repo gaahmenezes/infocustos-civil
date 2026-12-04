@@ -37,14 +37,14 @@ def test_filtros():
 
 
 def test_composicao_fecha_com_preco_da_tabela():
-    d = c.get('/api/composicao/ORSE/00003').json()
-    assert d['referencia'] == '2026-08' and d['custo_total'] == pytest.approx(4.90)
-    assert sum(i['custo_total'] for i in d['itens']) == pytest.approx(4.90, abs=0.02)
+    d = c.get('/api/composicao/ORSE/00003').json()  # o mês mais recente da ORSE (setembro/2026)
+    assert d['referencia'] == '2026-09' and d['custo_total'] == pytest.approx(4.91)
+    assert sum(i['custo_total'] for i in d['itens']) == pytest.approx(4.91, abs=0.02)
 
 
 def test_cada_mes_mostra_so_os_seus_precos():
     mai = c.get('/api/composicao/ORSE/00003', params={'ref': '2026-05'}).json()
-    ago = c.get('/api/composicao/ORSE/00003').json()
+    ago = c.get('/api/composicao/ORSE/00003', params={'ref': '2026-08'}).json()
     assert mai['referencia'] == '2026-05' and mai['custo_total'] == 4.90
     assert ago['referencia'] == '2026-08' and ago['custo_total'] == 4.90
     for d in (mai, ago):
@@ -85,7 +85,7 @@ def test_comparativo_entre_meses():
     assert v['resumo']['novos'] == 50 and v['resumo']['retirados'] == 33  # 31 + 19 composições novas na revisão de agosto (14234 a 14252)
     assert v['itens'][0]['variacao'] >= v['itens'][-1]['variacao']
     item = c.get('/api/comparativo/item/servico/ORSE/00003').json()
-    assert [(m['referencia'], m['preco']) for m in item['meses']] == [('2026-05', 4.90), ('2026-08', 4.90)]
+    assert [(m['referencia'], m['preco']) for m in item['meses']] == [('2026-05', 4.90), ('2026-08', 4.90), ('2026-09', 4.91)]
     f = c.get('/api/comparativo', params={'q': 'chapisco', 'tipo': 'servico'}).json()
     assert f['itens'] and all('hapisco' in i['descricao'] or i['codigo'] == 'chapisco' for i in f['itens'])
     assert c.get('/api/comparativo', params={'de': '2026-08', 'para': '2026-08'}).status_code == 422

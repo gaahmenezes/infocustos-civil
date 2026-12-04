@@ -17,7 +17,7 @@ const norm = (t) => t.replace(/\s+/g, ' ');
   const p = await ctx.newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && !m.text().includes('404') && errs.push(m.text()));
   await p.goto(U + '#/'); await p.waitForSelector('#dt-campo');
-  ok((await p.textContent('#dt-campo')).includes('ORSEago/2026'), 'Abre em agosto/2026 (ORSE e SINAPI)');
+  ok((await p.textContent('#dt-campo')).includes('ORSEset/2026'), 'Abre no mês mais recente da ORSE (setembro/2026)');
   await p.fill('#q', '00051'); await p.waitForTimeout(500);
   ok(norm(await p.textContent('.res-preco')).startsWith('R$ 413,16'), 'Agosto mostra só o preço de agosto: ' + norm(await p.textContent('.res-preco')));
   ok((await p.$$('#resultados .var')).length === 0, 'Sem selos de variação na consulta');  // o painel da página inicial tem os seus
@@ -74,7 +74,7 @@ const norm = (t) => t.replace(/\s+/g, ' ');
   ok(await m.evaluate(() => document.documentElement.scrollWidth) <= 390, 'Celular sem rolagem lateral (consulta)');
   await m.screenshot({ path: OUT + '/6_celular.png' });
   await p.goto(U + '#/'); await p.waitForSelector('#dt-campo'); await p.click('#dt-campo'); const ops = await p.$$eval('[data-dt-mes="ORSE"] option', (o) => o.map((x) => x.textContent)); await p.keyboard.press('Escape');
-  ok(ops[0].startsWith('agosto/2026') && ops[0].includes('mais recente') && ops[1] === 'maio/2026', 'Lista de meses: ' + ops.join(' | '));
+  ok(ops[0].startsWith('setembro/2026') && ops[0].includes('mais recente') && ops[1] === 'agosto/2026' && ops[2] === 'maio/2026', 'Lista de meses: ' + ops.join(' | '));
   ok(errs.length === 0, 'Sem erros de JavaScript ' + JSON.stringify(errs));
   await b.close();
 })();

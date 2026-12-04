@@ -27,7 +27,7 @@ const txt = async (p, s) => (await p.textContent(s)).replace(/\s+/g, ' ').trim()
   await p.keyboard.press('Escape'); v(await p.isHidden('#dt-painel') && (await txt(p, '#dt-campo')).startsWith('SINAPI'), 'Esc fecha e descarta o rascunho');
   await p.click('#dt-campo'); await p.click('[data-dt="todas"]'); await p.click('[data-dt="recentes"]'); await p.click('[data-dt="aplicar"]'); await p.waitForTimeout(1200);
   v((await txt(p, '#dt-campo')).replace(/ /g, '') === padrao, 'Marcar todas + Mais recentes volta ao padrão');
-  await p.reload(); await p.waitForSelector('#dt-campo'); v((await txt(p, '#dt-campo')).startsWith('ORSEago'), 'A escolha fica guardada depois de recarregar');
+  await p.reload(); await p.waitForSelector('#dt-campo'); v((await txt(p, '#dt-campo')).startsWith('ORSEset'), 'A escolha fica guardada depois de recarregar');
   for (const tema of ['dark']) { const d = await b.newPage({ viewport: { width: 1366, height: 900 }, colorScheme: tema }); await d.goto(U + '/#/'); await d.waitForSelector('#dt-campo'); await d.click('#dt-campo'); await d.waitForTimeout(300); await d.screenshot({ path: OUT + '/dt_escuro.png' }); await d.close(); }
   const m = await b.newPage({ viewport: { width: 390, height: 800 } }); await m.goto(U + '/#/'); await m.waitForSelector('#dt-campo', { state: 'attached' }); await m.waitForTimeout(400);
   await m.screenshot({ path: OUT + '/dt_cel.png' }); if (await m.isVisible('#dt-campo')) { await m.click('#dt-campo'); await m.waitForTimeout(300); await m.screenshot({ path: OUT + '/dt_cel_painel.png' }); }

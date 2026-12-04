@@ -8,7 +8,8 @@ Uso: python3 extratores/orse_mes_sem_sinapi.py <novo orse_sinapi_AAAA-MM.sqlite>
 - composição nova, que o relatório de serviços ainda não tinha, ganha a linha de serviço com a descrição do relatório;
 - insumo ORSE usado nas composições e ausente do relatório de insumos entra na lista com o preço das composições;
   com --precos-das-composicoes (relatório de insumos de antes da correção), o preço dos insumos usados também sai delas;
-- do banco anterior do mês, mantém o encargo social de mensalistas e o detalhamento dos encargos;
+- do banco anterior (do mesmo mês ou do mês anterior), mantém o encargo social de mensalistas e o detalhamento dos
+  encargos, que a CEHOP costuma repetir de um mês para o outro;
 - item sem quantidade no relatório (a quantidade quebrou para outra linha) recebe a quantidade que sai do total e do
   custo unitário, só na mão de obra e no material (no equipamento do modelo DNIT o relatório não traz quantidade).
 """
@@ -28,12 +29,14 @@ if anterior:
     if 'encargo_social_mensalista' in cols:
         if 'encargo_social_mensalista' not in [x[1] for x in c.execute('PRAGMA table_info(referencia)')]:
             c.execute('ALTER TABLE referencia ADD COLUMN encargo_social_mensalista REAL')
-        c.execute('UPDATE referencia SET encargo_social_mensalista = (SELECT encargo_social_mensalista FROM a.referencia WHERE id = ?)', (ref,))
+        # o banco anterior pode ser de outro mês (o encargo da CEHOP costuma repetir de um mês para o outro)
+        c.execute('UPDATE referencia SET encargo_social_mensalista = (SELECT encargo_social_mensalista FROM a.referencia LIMIT 1) WHERE id = ?', (ref,))
     if c.execute("SELECT 1 FROM a.sqlite_master WHERE name = 'encargo'").fetchone():
         sql = c.execute("SELECT sql FROM a.sqlite_master WHERE name = 'encargo'").fetchone()[0]
         c.execute('DROP TABLE IF EXISTS main.encargo')  # "main.": sem ele, o DROP acharia a tabela do banco anterior
         c.execute(sql)
         c.execute('INSERT INTO main.encargo SELECT * FROM a.encargo')
+        c.execute('UPDATE main.encargo SET referencia = ?', (ref,))  # detalhamento do mês anterior passa a valer para este
     c.commit(); c.execute('DETACH DATABASE a')
 
 for t in ('insumo', 'servico', 'composicao'):
