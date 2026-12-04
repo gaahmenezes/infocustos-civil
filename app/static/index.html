@@ -29,7 +29,7 @@
   <div class="abertura" id="abertura" aria-hidden="true">
     <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#F5B800" /><path d="M7 25.5v-7h6v-5.5h6V7.5h6v18z" fill="#17191C" /></svg>
     <span>InfoCustos <b>Civil</b></span><i></i>
-    <p>O servidor estava em repouso e está acordando.<br>Pode levar até um minuto.</p>
+    <p>O servidor estava em repouso e está acordando.<br>Pode levar até um minuto.<em class="ab-tempo"></em></p>
   </div>
   <script>try { if (sessionStorage.getItem('infocustos-chegou')) { sessionStorage.removeItem('infocustos-chegou'); document.getElementById('abertura').classList.add('chegada'); } } catch (e) {}</script>
   <a class="pular" href="#detalhe">Pular para o conteúdo</a>
@@ -260,5 +260,7 @@
   <script src="/static/relatorio.js"></script>
   <script src="/static/paleta.js"></script>
   <script src="/static/apresentacao.js"></script>
+  <script src="/static/espiar.js"></script>
+  <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));</script>
 </body>
 </html>

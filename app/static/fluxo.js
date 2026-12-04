@@ -116,7 +116,7 @@ function desenharFluxo(animar) {
   // as faixas correm da esquerda para a direita, uma única vez
   if (animar && !semMovimento()) {
     const r = svg.querySelector('#fx-corte rect');
-    r.animate([{ width: '0px' }, { width: `${L}px` }], { duration: 900, easing: 'cubic-bezier(0.3, 0.7, 0.2, 1)' });
+    r.animate([{ width: '0px' }, { width: `${L}px` }], { duration: TEMPO.desenho, easing: SAIDA });
     raiz.classList.add('fx-chegando'); setTimeout(() => raiz.classList.remove('fx-chegando'), 950);
   }
 }

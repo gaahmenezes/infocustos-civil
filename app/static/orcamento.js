@@ -505,13 +505,39 @@ function recalcular(o, mudar, manter) {
   return n;
 }
 
+// o custo que sobe: quando um valor muda, o total do item conta até o novo e uma onda sobe pela subetapa, pela etapa e
+// pela célula até o total do orçamento, mostrando por onde a mudança passou
+function propagar(velho, novo) {
+  if (!velho || velho.id !== novo.id || semMovimento() || !$('.planilha-orc')) return;
+  const antesItem = new Map(), antesEtapa = new Map();
+  velho.etapas.forEach((e) => { antesEtapa.set(e.id, e.total); e.itens.forEach((i) => antesItem.set(i.id, i.total)); });
+  const mudou = (a, b) => a != null && b != null && Math.abs(a - b) >= 0.005;
+  const onda = (el, atraso) => { if (!el) return; el.style.setProperty('--atraso', `${atraso}ms`); el.classList.remove('onda'); void el.offsetWidth; el.classList.add('onda'); };
+  let n = 0;
+  novo.etapas.forEach((e) => e.itens.forEach((i) => {
+    if (!mudou(antesItem.get(i.id), i.total) || n++ > 40) return;  // muitas linhas mudando de uma vez (BDI): só os níveis
+    const cel = document.querySelector(`.planilha-orc tr.item[data-item="${i.id}"] .c-total`);
+    contar(cel, antesItem.get(i.id), i.total, money); onda(cel, 0);
+  }));
+  const passo = 90;  // um nível por vez, de baixo para cima
+  novo.etapas.forEach((e) => {
+    if (!mudou(antesEtapa.get(e.id), e.total)) return;
+    const atraso = (4 - e.nivel) * passo;
+    const b = document.querySelector(`.planilha-orc tbody[data-etapa="${e.id}"] .etapa-cab .c-tot-etapa b`);
+    onda(b && b.closest('td'), atraso);
+    setTimeout(() => contar(b, antesEtapa.get(e.id), e.total, (v) => brl.format(v)), atraso);
+  });
+  if (mudou(velho.total, novo.total)) onda($('#orc-totais .total'), 4 * passo);
+}
+
 function ligarPlanilha(o) {
   const corpo = $('#orc-corpo');
   const atualizar = (n, jaMedido) => {
     // quem anda pelas quantidades com o teclado diz para onde o cursor vai (o campo de agora é recriado ao redesenhar)
     const foco = ORC.focoProx ? { item: ORC.focoProx } : document.activeElement && { ...document.activeElement.dataset };
+    const velho = ORC.atual;
     const deslizar = jaMedido || medir('.planilha-orc tr.item, .planilha-orc tr.etapa-cab, .planilha-orc tr.add-linha', (el) => el.dataset.item ? `i${el.dataset.item}` : `${el.className}${el.closest('tbody').dataset.etapa || 'f' + el.closest('tbody').dataset.fimDe}`);
-    return abrirOrcamento(n.id, n).then(() => { deslizar(); restaurarFoco(foco); });
+    return abrirOrcamento(n.id, n).then(() => { deslizar(); restaurarFoco(foco); propagar(velho, n); });
   };
   // resposta do servidor a uma mudança já mostrada: se bate com o previsto, a tela só é refeita depois que os números
   // terminam de contar (para trazer a divisão do custo atualizada); se não bate, corrige na hora

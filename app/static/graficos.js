@@ -84,11 +84,11 @@ window.animarPlacar = function () {
   if (!semMovimento()) els.forEach((el) => {
     const a = PLACAR.antes.get(el.dataset.pl), r = el.getBoundingClientRect(), barra = el.querySelector('.pl-trilho i');
     if (a) {
-      el.animate([{ transform: `translate(${a.x - r.left}px, ${a.y - r.top}px)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)' });
-      barra.animate([{ width: a.w }, { width: getComputedStyle(barra).width }], { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      el.animate([{ transform: `translate(${a.x - r.left}px, ${a.y - r.top}px)` }, { transform: 'none' }], { duration: TEMPO.desenho, easing: SAIDA });
+      barra.animate([{ width: a.w }, { width: getComputedStyle(barra).width }], { duration: TEMPO.desenho, easing: SAIDA });
     } else {
-      el.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: 30 * els.indexOf(el), easing: 'ease-out', fill: 'backwards' });
-      barra.animate([{ width: '0px' }, { width: getComputedStyle(barra).width }], { duration: 520, delay: 30 * els.indexOf(el), easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
+      el.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: TEMPO.entrada, delay: 30 * els.indexOf(el), easing: SAIDA, fill: 'backwards' });
+      barra.animate([{ width: '0px' }, { width: getComputedStyle(barra).width }], { duration: TEMPO.desenho, delay: 30 * els.indexOf(el), easing: SAIDA, fill: 'backwards' });
     }
   });
   PLACAR.antes = new Map(els.map((el) => { const r = el.getBoundingClientRect(); return [el.dataset.pl, { x: r.left, y: r.top, w: getComputedStyle(el.querySelector('.pl-trilho i')).width }]; }));

@@ -61,7 +61,7 @@ document.addEventListener('click', (e) => {
   const t = document.startViewTransition(() => aplicarTema(novo));
   t.ready.then(() => document.documentElement.animate(
     { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${raio}px at ${x}px ${y}px)`] },
-    { duration: 520, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
+    { duration: TEMPO.desenho, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
   t.finished.finally(() => document.documentElement.classList.remove('trocando-tema'));
 });
 // altura das linhas das tabelas: compacta (padrão) ou confortável
@@ -784,7 +784,8 @@ function linhaItem(i, total, nivel = 0, cor = '--tinta-2') {
     ? `<button type="button" class="expandir" aria-expanded="false" aria-label="Mostrar a composição de ${esc(i.codigo)}" data-base="${esc(i.base)}" data-cod="${esc(i.codigo)}" data-nivel="${nivel + 1}" data-qtd="${i.qtd ?? ''}" data-ref="${esc(i.referencia || '')}">+</button>`
     : '';
   const cls = nivel ? `filho" style="--nivel:${nivel}` : i.encargo ? 'linha-encargo' : '';
-  return `<tr class="${cls}">
+  const lig = nivel || !i.codigo ? '' : ` data-k="${esc(i.base)}|${esc(i.codigo)}"${i.origens ? ` data-origens="${esc(i.origens.join(' '))}"` : ''}`;
+  return `<tr class="${cls}"${lig}>
     <td class="cod">${exp}${i.codigo ? codLink(i.eh_servico ? 'servico' : 'insumo', i.base, i.codigo) : '<span class="sem-cod" aria-label="sem código">—</span>'}</td>
     <td class="desc">${esc(i.descricao)}${i.eh_servico && !nivel && i.grupo_aux ? '<span class="tag-aux" title="Composição auxiliar: abra o + para ver os itens dela">composição</span>' : ''}</td>
     <td class="col-unit">${esc(i.unidade)}</td>
@@ -858,7 +859,7 @@ function desenharComposicao(c) {
     ${c.fonte === 'CAIXA' ? '<p class="fonte">SINAPI da CAIXA: a composição aparece como a CAIXA publica, com composições auxiliares (abra o + para ver os itens). Insumo sem preço coletado em Sergipe usa o preço de São Paulo (AS), como no cálculo oficial.</p>' : ''}
   </article>`;
   if (dnit) ajustarDnit(c);
-  if (temAux) desenharDetalhada(c);
+  if (temAux) { desenharDetalhada(c); ligarListas(); }
   contarPreco(`c|${c.base}|${c.codigo}`, total);
 }
 
@@ -879,7 +880,32 @@ async function desenharDetalhada(c) {
           <span class="soma">${brl.format(itens.reduce((s, i) => s + (i.custo_total || 0), 0))}</span></button></td></tr>
         ${itens.sort((a, b) => b.custo_total - a.custo_total).map((i) => linhaItem(i, total, 0, cor)).join('')}</tbody>`).join('')}
     </table>
-    <p class="fonte">Quantidade de cada insumo por ${unid(c.unidade)} do serviço, somando o que vem de todas as composições auxiliares. Soma dos insumos: ${brl.format(total)}${Math.abs(total - c.custo_total) >= 0.01 ? ` (a composição publicada é ${brl.format(c.custo_total)}; a diferença vem do arredondamento de cada auxiliar)` : ''}.</p>`;
+    <p class="fonte">Passe o mouse sobre um item da composição de preço para ver, aqui, os insumos que vêm dele (e o contrário). Quantidade de cada insumo por ${unid(c.unidade)} do serviço, somando o que vem de todas as composições auxiliares. Soma dos insumos: ${brl.format(total)}${Math.abs(total - c.custo_total) >= 0.01 ? ` (a composição publicada é ${brl.format(c.custo_total)}; a diferença vem do arredondamento de cada auxiliar)` : ''}.</p>`;
+}
+
+// composição de preço × relação detalhada: o mouse sobre uma linha acende, na outra lista, as linhas ligadas a ela
+// (a auxiliar mostra os insumos que vêm dela; o insumo mostra de quais itens da composição ele vem)
+function ligarListas() {
+  const art = $('#detalhe .ficha'); if (!art || art.dataset.ligado) return;
+  art.dataset.ligado = '1';
+  const limpar = () => art.querySelectorAll('tr.ligado, tr.origem').forEach((t) => t.classList.remove('ligado', 'origem'));
+  art.addEventListener('pointerover', (e) => {
+    const tr = e.target.closest('tr[data-k]'); if (!tr || !$('#comp-detalhada table')) return;
+    limpar();
+    const k = tr.dataset.k;
+    if (tr.closest('table.detalhada')) {  // insumo → itens da composição de onde ele vem
+      const de = (tr.dataset.origens || '').split(' ').filter(Boolean);
+      if (!de.length) return;
+      tr.classList.add('origem');
+      art.querySelectorAll('table.arvore:not(.detalhada) tr[data-k]').forEach((t) => { if (de.includes(t.dataset.k)) t.classList.add('ligado'); });
+    } else {  // item da composição → insumos da relação detalhada que vêm dele
+      const alvos = [...art.querySelectorAll('table.detalhada tr[data-origens]')].filter((t) => t.dataset.origens.split(' ').includes(k));
+      if (!alvos.length) return;
+      tr.classList.add('origem'); alvos.forEach((t) => t.classList.add('ligado'));
+    }
+  });
+  art.addEventListener('pointerleave', limpar);
+  art.addEventListener('pointerout', (e) => { if (!e.relatedTarget || !e.relatedTarget.closest || !e.relatedTarget.closest('tr[data-k]')) limpar(); });
 }
 
 // ao trocar de mês com o mesmo item aberto, o preço conta do valor antigo ao novo
@@ -1062,7 +1088,13 @@ const focoInicial = () => { if (document.body.classList.contains('ocioso') && wi
 // quem chega pelo endereço do site, sem indicar uma tela, começa pela apresentação; links diretos (#/orcamento/3,
 // #/composicao/..., #/ da Consulta) abrem a tela pedida
 if (!location.hash || location.hash === '#') history.replaceState(null, '', '#/apresentacao');
-const tAcordando = setTimeout(() => { const a = $('#abertura'); if (a) a.classList.add('acordando'); }, 3500);
+// servidor dormindo: a barra passa a encher (a Render leva perto de 50 s para acordar) e o tempo de espera aparece
+let tSegundos = 0;
+const tAcordando = setTimeout(() => {
+  const a = $('#abertura'); if (!a) return;
+  a.classList.add('acordando'); const t0 = Date.now() - 3500, el = a.querySelector('.ab-tempo');
+  tSegundos = setInterval(() => { if (el) el.textContent = `Esperando há ${Math.round((Date.now() - t0) / 1000)} s`; }, 1000);
+}, 3500);
 // as marcas "vai-ap"/"vai-outra" só valem até a primeira tela ser desenhada: depois disso saem, senão esconderiam
 // as outras telas (inclusive se o carregamento falhar)
 const soltarEntrada = () => document.documentElement.classList.remove('vai-ap', 'vai-outra');
@@ -1071,7 +1103,7 @@ const soltarEntrada = () => document.documentElement.classList.remove('vai-ap', 
 const paginaPronta = document.readyState === 'loading' ? new Promise((r) => document.addEventListener('DOMContentLoaded', r, { once: true })) : Promise.resolve();
 Promise.all([carregarReferencia(), paginaPronta]).then(() => { buscar(); rota(); soltarEntrada(); focoInicial(); }).finally(() => {
   soltarEntrada();
-  clearTimeout(tAcordando);
+  clearTimeout(tAcordando); clearInterval(tSegundos);
   const a = $('#abertura'); if (!a) return;
   if (!a.classList.contains('chegada') || semMovimento()) { a.remove(); return; }
   // vindo da tela de entrada: a cortina amarela se recolhe e revela o sistema

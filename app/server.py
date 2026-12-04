@@ -475,6 +475,24 @@ def api_composicao_insumos(base: str, codigo: str, ref: Optional[str] = None):
         acc = defaultdict(lambda: {'qtd': 0.0, 'custo': 0.0})
         if not orcamento.explodir(c, base, codigo, 1.0, acc, ref=r['id']):
             raise HTTPException(404, f'A composição {codigo}/{base} não existe em {nome_mes(r)}.')
+        # de onde vem cada insumo: os itens do primeiro nível (a composição de preço) que o contêm, para ligar as duas
+        # listas na tela. A auxiliar é aberta sozinha; o insumo lançado direto vem dele mesmo.
+        comp = c.execute('SELECT codigo FROM composicao WHERE base = ? AND referencia = ? AND (codigo = ? OR ltrim(codigo, \'0\') = ltrim(?, \'0\'))',
+                         (base, r['id'], codigo, codigo)).fetchone()
+        tabela = 'composicao_item'
+        if c.execute("SELECT 1 FROM sqlite_master WHERE name = 'composicao_sintetica'").fetchone() and c.execute(
+                'SELECT 1 FROM composicao_sintetica WHERE composicao_base = ? AND composicao = ? AND referencia = ? LIMIT 1', (base, comp[0], r['id'])).fetchone():
+            tabela = 'composicao_sintetica'
+        origens = defaultdict(set)
+        for i in c.execute(f'SELECT base, codigo, eh_servico, secao, referencia FROM {tabela} WHERE composicao_base = ? AND composicao = ? AND referencia = ?',
+                           (base, comp[0], r['id'])).fetchall():
+            chave = f"{i['base']}|{i['codigo']}"
+            sub = defaultdict(lambda: {'qtd': 0.0, 'custo': 0.0})
+            if i['eh_servico'] and orcamento.explodir(c, i['base'], i['codigo'], 1.0, sub, ref=i['referencia']):
+                for (b2, cod2, _s) in sub:
+                    origens[(b2, cod2)].add(chave)
+            else:
+                origens[(i['base'], i['codigo'])].add(chave)
     junto = {}
     for (b, cod, secao), a in acc.items():  # o mesmo insumo vindo de auxiliares diferentes entra uma vez só
         j = junto.setdefault((b, cod, secao), {'base': b, 'codigo': cod, 'secao': secao, 'descricao': a['descricao'], 'unidade': a['unidade'],
@@ -484,6 +502,7 @@ def api_composicao_insumos(base: str, codigo: str, ref: Optional[str] = None):
     for j in itens:
         j['custo_unit'] = j['custo_total'] / j['qtd'] if j['qtd'] else None
         j['qtd'] = round(j['qtd'], 8); j['custo_total'] = round(j['custo_total'], 4)
+        j['origens'] = sorted(origens.get((j['base'], j['codigo']), ()))
     return {'base': base, 'codigo': codigo, 'referencia': r['id'], 'itens': itens}
 
 
@@ -596,10 +615,13 @@ def api_comparativo_item(tipo: str, base: str, codigo: str):
         if all(x['preco'] is None for x in linhas) and not c.execute('SELECT 1 FROM item_busca WHERE tipo = ? AND base = ? AND codigo = ?',
                                                                     (tipo, base, codigo)).fetchone():
             raise HTTPException(404, f'{codigo}/{base} não existe em nenhum mês carregado.')
-        info = c.execute('SELECT descricao, unidade FROM item_busca WHERE tipo = ? AND base = ? AND codigo = ? ORDER BY referencia DESC LIMIT 1',
-                         (tipo, base, codigo)).fetchone()
+        info = c.execute('''SELECT descricao, unidade, grupo, categoria, pct_mo, pct_mat, pct_equip, pct_terc FROM item_busca
+            WHERE tipo = ? AND base = ? AND codigo = ? ORDER BY referencia DESC LIMIT 1''', (tipo, base, codigo)).fetchone()
+        divisao = None  # divisão do custo no mês mais recente (para o cartão de espiar)
+        if info and info['pct_mo'] is not None:
+            divisao = {k: info['pct_' + k] or 0 for k in ('mo', 'mat', 'equip', 'terc')}
         return {'tipo': tipo, 'base': base, 'codigo': codigo, 'descricao': info['descricao'] if info else '', 'unidade': info['unidade'] if info else '',
-                'meses': linhas}
+                'grupo': info['grupo'] if info else '', 'categoria': info['categoria'] if info else '', 'divisao': divisao, 'meses': linhas}
 
 
 # ---------- Exportação ----------
@@ -748,6 +770,13 @@ INDEX_HTML = _com_versao('index.html')
 def api_versao():
     """A página compara com a versão que carregou: se mudou, ela se recarrega sozinha."""
     return JSONResponse({'versao': VERSAO}, headers={'Cache-Control': 'no-store'})
+
+
+@app.get('/sw.js')
+def service_worker():
+    # o service worker precisa estar na raiz para cuidar da página inteira (abertura com o servidor dormindo)
+    return FileResponse(AQUI / 'static' / 'sw.js', media_type='application/javascript',
+                        headers={'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/'})
 
 
 @app.get('/')

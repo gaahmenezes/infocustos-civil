@@ -4,6 +4,8 @@
 
 const MOLA = 'cubic-bezier(0.22, 1.2, 0.36, 1)';   // chega um pouco além e assenta, como mola
 const SAIDA = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+// os mesmos tempos do CSS (--t-rapido, --t-medio, --t-entrada, --t-desenho): um só sistema de movimento no site
+const TEMPO = { rapido: 120, medio: 200, entrada: 320, desenho: 560 };
 
 // ---------- dinheiro com o "R$" discreto e o valor em destaque ----------
 // o texto continua igual ("R$ 8,38"); só a apresentação separa a moeda do número
@@ -19,7 +21,7 @@ const contando = new WeakMap();
 function contar(el, de, para, formato = (v) => num2.format(v)) {
   if (!el || de == null || para == null || semMovimento() || Math.abs(para - de) < 0.005) return;
   cancelAnimationFrame(contando.get(el));
-  const t0 = performance.now(), dur = 320;
+  const t0 = performance.now(), dur = TEMPO.entrada;
   el.classList.remove('subiu', 'desceu'); el.classList.add(para > de ? 'subiu' : 'desceu');
   const passo = (agora) => {
     const p = Math.min(1, (agora - t0) / dur), e = 1 - Math.pow(1 - p, 3);
@@ -43,10 +45,10 @@ function medir(seletor, chave) {
     els.forEach((el, k) => {
       const a = antes.get(chave(el)), d = depois[k];
       if (d.bottom < -H || d.top > 2 * H) return;  // longe da tela: ninguém vê o movimento
-      if (!a) { el.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: SAIDA }); el.classList.add('chegou'); return; }
+      if (!a) { el.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: TEMPO.entrada, easing: SAIDA }); el.classList.add('chegou'); return; }
       const dx = a.left - d.left, dy = a.top - d.top;
       if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
-      el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 300, easing: MOLA });
+      el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: TEMPO.entrada, easing: MOLA });
     });
   };
 }
