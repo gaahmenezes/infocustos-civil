@@ -56,6 +56,26 @@ for caminho in origens:
     con.execute('DETACH DATABASE o')
     print(f'{caminho}: referência {ref[0]} ({ref[1]})' + ('' if 'encargo' in tem else ' — sem detalhamento de encargos'))
 
+# Descrição de item de composição ORSE: a leitura do relatório em PDF da CEHOP às vezes cola a descrição de uma linha na
+# de cima (e a de baixo fica vazia). Com o cadastro do mesmo mês (insumo ou serviço da base do item), a descrição vazia, colada ou
+# diferente passa a ser a do cadastro. Só a descrição muda: código, quantidade e custo ficam como no relatório.
+cadastro = {}
+for t, es in (('insumo', 0), ('servico', 1)):
+    for b, cod, ref, d in con.execute(f"SELECT base, codigo, referencia, descricao FROM {t} WHERE trim(coalesce(descricao, '')) != ''"):
+        cadastro[(es, b, cod, ref)] = d
+norm = lambda t: ''.join((t or '').lower().split())[:20]
+trocar = []
+for rid, es, b, cod, ref, d in con.execute("""SELECT rowid, eh_servico, base, codigo, referencia, descricao FROM composicao_item
+        WHERE composicao_base = 'ORSE' AND codigo != ''"""):
+    nova = cadastro.get((es, b, cod, ref))
+    if nova and (not (d or '').strip() or len(d) > len(nova) + 15 or norm(d) != norm(nova)):
+        trocar.append((nova, rid))
+con.executemany('UPDATE composicao_item SET descricao = ? WHERE rowid = ?', trocar)
+con.commit()
+n = len(trocar)
+cadastro = trocar = None
+print(f'descrições de itens de composição acertadas pelo cadastro do mês: {n}')
+
 print('referencia', con.execute('SELECT * FROM referencia').fetchall())
 for t in TABELAS[1:]:
     print(t, con.execute(f'SELECT referencia, COUNT(*) FROM {t} GROUP BY 1').fetchall())
