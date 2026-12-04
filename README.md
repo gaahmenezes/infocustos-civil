@@ -177,6 +177,21 @@ python3 artefato/build_dados.py dados/orse_sinapi.sqlite artefato/saida
 python3 artefato/build_artefato.py artefato/saida
 ```
 
+### Primeiro nível das composições ORSE (relatório sintético)
+
+O relatório de composições analítico abre cada composição até o insumo: é o que vale para as contas. Para a tela
+mostrar a composição como a CEHOP publica (com as composições auxiliares numa linha cada), tire também o relatório de
+composições **sintético** do mesmo mês e grave o primeiro nível no banco do mês:
+
+```bash
+pdftotext -layout <ORSE Sintético AAAA-MM.pdf> tmp/sint.txt
+python3 extratores/parse_composicoes.py tmp/sint.txt tmp/sint.json ORSE
+python3 extratores/orse_sintetico.py tmp/sint.json dados/orse_sinapi_AAAA-MM.sqlite   # antes do gzip
+```
+
+Cada composição é conferida (total do resumo igual ao custo do banco, linhas fechando com ele); a que não passar fica
+só com a relação detalhada.
+
 Os extratores conferem os totais do próprio relatório (quantidade por grupo e "TOTAL GERAL").
 
 ### SINAPI automática (tarefa agendada no GitHub)

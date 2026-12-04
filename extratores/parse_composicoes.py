@@ -57,9 +57,9 @@ for raw in lines:
         continue
     if state == 'head': continue
     if cur is None: continue
-    if s in ('COMPOSIÇÃO ANALÍTICA', 'COMPOSIÇÃO PADRÃO DNIT'):
-        state = 'body'
-        cur['tipo'] = 'ANALITICA' if 'ANAL' in s else 'DNIT'; continue
+    if s in ('COMPOSIÇÃO ANALÍTICA', 'COMPOSIÇÃO PADRÃO DNIT', 'COMPOSIÇÃO SINTÉTICA'):
+        state = 'body'  # sintética: o mesmo relatório, com as composições auxiliares no primeiro nível
+        cur['tipo'] = 'ANALITICA' if 'ANAL' in s else 'SINTETICA' if 'SINT' in s else 'DNIT'; continue
     hs = re.sub(r'^CÓDIGO\s+', '', s)
     hit = next((k for k in SECTIONS if hs.startswith(k)), None)
     if hit and (s.startswith('CÓDIGO') or re.fullmatch(re.escape(hit) + r'(\s*\(.*\))?', hs) or hs.startswith(hit + ' ')) and not RE_ITEM.match(l):

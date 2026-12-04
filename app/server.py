@@ -406,9 +406,16 @@ def ler_composicao(c, base, codigo, ref):
     if not comp:
         return None
     # Códigos de insumo e de composição se repetem na mesma base; só item marcado como serviço tem composição.
-    itens = c.execute('''SELECT i.*, (i.eh_servico = 1 AND EXISTS (SELECT 1 FROM composicao x WHERE x.base = i.base
+    # ORSE: o banco guarda a composição aberta até o insumo (relatório analítico, que vale para as contas); quando há o
+    # primeiro nível (relatório sintético), a tela mostra a composição como a CEHOP publica, com as auxiliares numa linha.
+    tabela = 'composicao_item'
+    if comp['modelo'] != 'DNIT' and c.execute('''SELECT 1 FROM sqlite_master WHERE name = 'composicao_sintetica' ''').fetchone() and \
+            c.execute('SELECT 1 FROM composicao_sintetica WHERE composicao_base = ? AND composicao = ? AND referencia = ? LIMIT 1',
+                      (comp['base'], comp['codigo'], ref)).fetchone():
+        tabela = 'composicao_sintetica'
+    itens = c.execute(f'''SELECT i.*, (i.eh_servico = 1 AND EXISTS (SELECT 1 FROM composicao x WHERE x.base = i.base
             AND x.codigo = i.codigo AND x.referencia = i.referencia)) AS tem_composicao
-        FROM composicao_item i WHERE i.composicao_base = ? AND i.composicao = ? AND i.referencia = ?
+        FROM {tabela} i WHERE i.composicao_base = ? AND i.composicao = ? AND i.referencia = ?
         ORDER BY i.ordem''', (comp['base'], comp['codigo'], ref)).fetchall()
     lista = [dict(i) | {'tem_composicao': bool(i['tem_composicao'])} for i in itens]
     # composição auxiliar: em qual grupo ela fica na tela (mão de obra, material...), pelo que mais pesa no custo dela
@@ -419,7 +426,7 @@ def ler_composicao(c, base, codigo, ref):
             if r and r['pct_mo'] is not None:
                 partes = {'MAO_DE_OBRA': r['pct_mo'] or 0, 'MATERIAL': r['pct_mat'] or 0, 'EQUIPAMENTO': r['pct_equip'] or 0, 'SERVICO_TERCEIRO': r['pct_terc'] or 0}
                 i['grupo_aux'] = max(partes, key=partes.get)
-    return dict(comp) | {'itens': lista}
+    return dict(comp) | {'itens': lista, 'primeiro_nivel': tabela == 'composicao_sintetica'}
 
 
 @app.get('/api/composicao/{base}/{codigo}')

@@ -9,7 +9,7 @@ import os
 import sqlite3
 import sys
 
-TABELAS = ['referencia', 'insumo', 'servico', 'composicao', 'composicao_item', 'encargo']
+TABELAS = ['referencia', 'insumo', 'servico', 'composicao', 'composicao_item', 'encargo', 'composicao_sintetica']
 REF_COLUNAS = ['id', 'descricao', 'encargo_social_horista', 'encargo_social_mensalista']
 
 destino, origens = sys.argv[1], sys.argv[2:]
@@ -22,6 +22,10 @@ con = sqlite3.connect(destino)
 con.execute('CREATE TABLE referencia (id TEXT PRIMARY KEY, descricao TEXT, encargo_social_horista REAL, encargo_social_mensalista REAL)')
 con.execute("""CREATE TABLE encargo (referencia TEXT, tipo TEXT, grupo TEXT, item TEXT, descricao TEXT, valor REAL,
     PRIMARY KEY (referencia, tipo, item))""")
+# primeiro nível das composições da ORSE (relatório sintético, extratores/orse_sintetico.py): só para mostrar
+con.execute("""CREATE TABLE composicao_sintetica (composicao_base TEXT, composicao TEXT, referencia TEXT, ordem INTEGER,
+    secao TEXT, base TEXT, codigo TEXT, eh_servico INTEGER, descricao TEXT, unidade TEXT, qtd REAL, custo_unit REAL, custo_total REAL,
+    PRIMARY KEY (composicao_base, composicao, referencia, ordem))""")
 primeiro = sqlite3.connect(origens[0])
 for (sql,) in primeiro.execute("""SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND tbl_name IN
         ('insumo', 'servico', 'composicao', 'composicao_item') ORDER BY type = 'index'"""):
