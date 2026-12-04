@@ -48,7 +48,7 @@ USUARIO = os.environ.get('INFOCUSTOS_USUARIO', 'infocustos')
 SENHA = os.environ.get('INFOCUSTOS_SENHA', '')
 COOKIE, VALIDADE = 'infocustos_sessao', 30 * 24 * 3600
 # entram sem senha: a tela de entrada e o que ela usa, o monitor que mantém o site acordado e o manifesto/ícones
-LIVRES = {'/saude', '/manifest.webmanifest', '/entrar', '/api/entrar', '/api/entrada',
+LIVRES = {'/saude', '/manifest.webmanifest', '/sw.js', '/entrar', '/api/entrar', '/api/entrada',
           '/static/entrar.css', '/static/entrar.js'}
 _tentativas = {}  # ip -> (quantas erradas, até quando esperar)
 
