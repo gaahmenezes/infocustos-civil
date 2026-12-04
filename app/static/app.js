@@ -783,7 +783,7 @@ function linhaItem(i, total, nivel = 0, cor = '--tinta-2') {
   const exp = i.tem_composicao
     ? `<button type="button" class="expandir" aria-expanded="false" aria-label="Mostrar a composição de ${esc(i.codigo)}" data-base="${esc(i.base)}" data-cod="${esc(i.codigo)}" data-nivel="${nivel + 1}" data-qtd="${i.qtd ?? ''}" data-ref="${esc(i.referencia || '')}">+</button>`
     : '';
-  const cls = nivel ? `filho" style="--nivel:${nivel}` : '';
+  const cls = nivel ? `filho" style="--nivel:${nivel}` : i.encargo ? 'linha-encargo' : '';
   return `<tr class="${cls}">
     <td class="cod">${exp}${i.codigo ? codLink(i.eh_servico ? 'servico' : 'insumo', i.base, i.codigo) : '<span class="sem-cod" aria-label="sem código">—</span>'}</td>
     <td class="desc">${esc(i.descricao)}${i.eh_servico && !nivel && i.grupo_aux ? '<span class="tag-aux" title="Composição auxiliar: abra o + para ver os itens dela">composição</span>' : ''}</td>
@@ -814,11 +814,11 @@ function desenharComposicao(c) {
   const temAux = !dnit && c.base !== 'PROPRIA' && c.itens.some((i) => i.eh_servico && i.tem_composicao);
   const corpo = grupos.map(([k, nome, cor, itens]) => {
     const soma = itens.reduce((s, i) => s + (i.custo_total || 0), 0);
-    const nota = k === 'MAO_DE_OBRA' && c.encargo_social ? `<span class="nota">com encargo social de ${num2.format(c.encargo_social)}%</span>` : '';
+    const nota = k === 'MAO_DE_OBRA' && c.encargo_social ? `<span class="nota">${itens.some((i) => i.encargo) ? 'profissionais sem o encargo social, que vem na última linha' : `com encargo social de ${num2.format(c.encargo_social)}%`}</span>` : '';
     const notaDnit = dnit && (k === 'EQUIPAMENTO' || k === 'MAO_DE_OBRA') ? `<span class="nota">custo horário da equipe</span>` : k === 'TRANSPORTE' ? '<span class="nota">custo conforme a distância da obra</span>' : '';
     return `<tbody data-secao="${k}">
       <tr class="secao"><td colspan="7"><button type="button" class="secao-bt" aria-expanded="true" style="--cor:var(${cor})">
-        <span class="tri"></span><span class="ponto"></span>${nome} <span class="nota">${itens.length} ${itens.length === 1 ? 'item' : 'itens'}</span>${nota}${notaDnit}
+        <span class="tri"></span><span class="ponto"></span>${nome} <span class="nota">${itens.filter((i) => !i.encargo).length} ${itens.filter((i) => !i.encargo).length === 1 ? 'item' : 'itens'}</span>${nota}${notaDnit}
         <span class="soma">${brl.format(soma)}</span></button></td></tr>
       ${itens.map((i) => linhaItem(i, dnit && (k === 'EQUIPAMENTO' || k === 'MAO_DE_OBRA') ? 0 : total, 0, cor)).join('')}
     </tbody>`;
@@ -831,7 +831,7 @@ function desenharComposicao(c) {
     <div class="ficha-linha">
       <div class="preco-grande"><span class="valor">${grana(total)}</span><span class="por">por <b class="un">${unid(c.unidade)}</b>${dnit && c.prod_equipe ? ` · produção da equipe ${num2.format(c.prod_equipe)} ${esc(c.unidade)}/h` : ''}</span></div>
       <div class="fatos">
-        <div>Itens<b>${c.itens.length}</b></div>
+        <div>Itens<b>${c.itens.filter((i) => !i.encargo).length}</b></div>
         ${c.usada_em ? `<div>Usada em<b>${c.usada_em} composições</b></div>` : ''}
         <div>Data-base<b>${c.base === 'PROPRIA' ? esc(Object.entries(c.datas || {}).map(([b, m]) => `${b} ${m.map(curto).join(', ')}`).join(' · ') || 'preços próprios') : esc(nomeRef(c.referencia) || ref)}</b></div>
       </div>

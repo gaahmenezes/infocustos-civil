@@ -7,6 +7,7 @@ Cada consulta trabalha com UM mês (parâmetro `ref`, padrão: o mais recente). 
 diferentes só aparecem juntos em /api/comparativo.
 """
 import base64
+from decimal import ROUND_HALF_UP, Decimal
 from functools import lru_cache
 import threading
 from collections import OrderedDict
@@ -426,6 +427,25 @@ def ler_composicao(c, base, codigo, ref):
             if r and r['pct_mo'] is not None:
                 partes = {'MAO_DE_OBRA': r['pct_mo'] or 0, 'MATERIAL': r['pct_mat'] or 0, 'EQUIPAMENTO': r['pct_equip'] or 0, 'SERVICO_TERCEIRO': r['pct_terc'] or 0}
                 i['grupo_aux'] = max(partes, key=partes.get)
+    if tabela == 'composicao_sintetica' and comp['encargo_social']:
+        # como no site da CEHOP: cada profissional sem o encargo social, e o encargo numa linha própria
+        # (as linhas da relação detalhada continuam com o encargo dentro)
+        fator = 1 + comp['encargo_social'] / 100
+        ultimo, com_encargo, sem_encargo = None, 0.0, 0.0
+        for n, i in enumerate(lista):
+            if i['secao'] == 'MAO_DE_OBRA' and i['custo_unit'] is not None:
+                com_encargo += i['custo_total'] or 0
+                i['custo_unit'] = float(Decimal(str(i['custo_unit'] / fator)).quantize(Decimal('0.01'), ROUND_HALF_UP))
+                i['custo_total'] = float((Decimal(str(i['qtd'] or 0)) * Decimal(str(i['custo_unit']))).quantize(Decimal('0.01'), ROUND_HALF_UP))
+                sem_encargo += i['custo_total']
+                ultimo = n
+        # só o encargo dos profissionais desta composição: o das auxiliares já está no custo delas (o resumo da
+        # CEHOP soma os dois); assim as linhas continuam fechando com o custo da composição
+        encargo = round(com_encargo - sem_encargo, 2)
+        if ultimo is not None and encargo > 0:
+            lista.insert(ultimo + 1, {'secao': 'MAO_DE_OBRA', 'base': comp['base'], 'codigo': '', 'eh_servico': 0, 'tem_composicao': False,
+                                      'descricao': f"Encargo social ({str(comp['encargo_social']).replace('.', ',')}%)", 'unidade': '', 'qtd': None,
+                                      'custo_unit': None, 'custo_total': encargo, 'encargo': True})
     return dict(comp) | {'itens': lista, 'primeiro_nivel': tabela == 'composicao_sintetica'}
 
 
