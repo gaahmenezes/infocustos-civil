@@ -146,7 +146,7 @@ def mao_de_obra(o):
                     sem_dados += 1
                 horas = {}
                 for k, v in (h or {}).items():
-                    p = profs.setdefault(k, {'chave': k, 'nome': v['nome'], 'horas': 0.0, 'meses': 0.0})
+                    p = profs.setdefault(k, {'chave': k, 'nome': v['nome'], 'horas': 0.0, 'meses': 0.0, 'horas_prazo': 0.0})
                     p['horas'] += v['h']; p['meses'] += v['mes']
                     if v['h']:
                         horas[k] = round(v['h'], 4)
@@ -154,6 +154,7 @@ def mao_de_obra(o):
                 quem = principal(horas)
                 if quem:
                     prazo_etapa[e['id']][quem] += horas[quem]
+                    profs[quem]['horas_prazo'] += horas[quem]
                 itens.append({'id': i['id'], 'numero': i['numero'], 'etapa_id': e['id'], 'tipo': i['tipo'], 'base': i['base'],
                               'codigo': i['codigo'], 'descricao': i['descricao'], 'unidade': i['unidade'], 'quantidade': i['quantidade'],
                               'horas': horas, 'principal': quem, 'horas_prazo': {quem: horas[quem]} if quem else {}, 'sem_dados': h is None})
@@ -169,13 +170,18 @@ def mao_de_obra(o):
                     soma[e['pai_id']][k] += v
         for e in etapas:
             e[campo] = {k: round(v, 4) for k, v in soma[e['id']].items() if v}
-    lista = sorted(profs.values(), key=lambda p: (-p['horas'], -p['meses']))
+    # a tabela de profissionais segue a mesma regra do prazo: cada um com as horas dos serviços que ele define;
+    # quem só acompanha (servente, ajudante, encarregado nos serviços com profissional) fica à parte, sem entrar na conta
+    lista = sorted(profs.values(), key=lambda p: (-p['horas_prazo'], -p['horas'], -p['meses']))
     for p in lista:
-        p['horas'], p['meses'] = round(p['horas'], 2), round(p['meses'], 4)
+        p['horas_todas'] = round(p['horas'], 2)
+        p['horas'], p['meses'], p['horas_prazo'] = round(p['horas_prazo'], 2), round(p['meses'], 4), round(p['horas_prazo'], 2)
     return {'profissionais': [p for p in lista if p['horas'] > 0],
-            'mensais': [p for p in lista if p['meses'] > 0 and p['horas'] == 0],
+            'acompanham': [p for p in lista if p['horas'] == 0 and p['horas_todas'] > 0],
+            'mensais': [p for p in lista if p['meses'] > 0 and p['horas_todas'] == 0],
             'etapas': etapas, 'itens': itens, 'sem_dados': sem_dados,
-            'horas_total': round(sum(p['horas'] for p in lista), 2)}
+            'horas_total': round(sum(p['horas'] for p in lista), 2),
+            'horas_todas': round(sum(p['horas_todas'] for p in lista), 2)}
 
 
 def dias(horas, equipe, jornada, produtividade):
@@ -264,7 +270,7 @@ def exportar(oid: int, jornada: float = Query(8, gt=0, le=24), produtividade: fl
     ws['A1'] = f"Mão de obra e prazo — {o['nome']}"; ws['A1'].font = Font(bold=True, size=14)
     ws['A2'] = (f'Jornada de {jornada:g} h por dia, produtividade de {produtividade:g}% da base. Etapas em sequência, na ordem do orçamento'
                 + (', a não ser as marcadas para correr junto com a anterior. ' if par else '. ') + f'Prazo estimado: {total:.1f} dias úteis' + (f', de {data_util(dia0, 0):%d/%m/%Y} a {data_util(dia0, max(math.ceil(total - 1e-9) - 1, 0)):%d/%m/%Y}' if dia0 else '') + '.')
-    orc_mod._cab(ws, 4, ['Profissional', 'Horas', 'Equipe', 'Dias úteis com essa equipe'], [44, 14, 10, 16])
+    orc_mod._cab(ws, 4, ['Profissional', 'Horas que definem o prazo', 'Equipe', 'Dias úteis com essa equipe'], [44, 14, 10, 16])
     cap = jornada * produtividade / 100
     for k, p in enumerate(dados['profissionais'], 5):
         n = max(int(eq.get(p['chave']) or 1), 1)
@@ -273,13 +279,19 @@ def exportar(oid: int, jornada: float = Query(8, gt=0, le=24), produtividade: fl
         ws.cell(row=k, column=3, value=n)
         ws.cell(row=k, column=4, value=round(p['horas'] / (n * cap), 1)).number_format = '#,##0.0'
     linha = 6 + len(dados['profissionais'])
+    if dados.get('acompanham'):
+        ws.cell(row=linha, column=1, value='Acompanham, sem entrar na conta do prazo nem da equipe (horas na obra)').font = Font(bold=True)
+        for p in dados['acompanham']:
+            linha += 1
+            ws.cell(row=linha, column=1, value=p['nome']); ws.cell(row=linha, column=2, value=p['horas_todas']).number_format = '#,##0.0'
+        linha += 2
     if dados['mensais']:
         ws.cell(row=linha, column=1, value='Acompanhamento (em meses, fora da conta do prazo)').font = Font(bold=True)
         for p in dados['mensais']:
             linha += 1
             ws.cell(row=linha, column=1, value=p['nome']); ws.cell(row=linha, column=2, value=p['meses']).number_format = '#,##0.00'
         linha += 2
-    orc_mod._cab(ws, linha, ['Item', 'Etapa / serviço', 'Horas de quem define o prazo', 'Dias úteis', 'Quem define o prazo', 'Começa no dia útil', 'Termina no dia útil']
+    orc_mod._cab(ws, linha, ['Item', 'Etapa / serviço', 'Horas de quem define o prazo', 'Dias úteis (etapa) / h por unidade (serviço)', 'Quem define o prazo', 'Começa no dia útil', 'Termina no dia útil']
                  + (['Início', 'Fim'] if quando else []), [10, 70, 18, 12, 30, 14, 14, 12, 12])
     ws.column_dimensions['A'].width = 44
     por_etapa = defaultdict(list)
@@ -301,6 +313,9 @@ def exportar(oid: int, jornada: float = Query(8, gt=0, le=24), produtividade: fl
             ws.cell(row=linha, column=1, value=i['numero'])
             ws.cell(row=linha, column=2, value=('   ' * e['nivel']) + f"{i['codigo']} {i['descricao']}").alignment = Alignment(wrap_text=True)
             ws.cell(row=linha, column=3, value=round(sum(i['horas_prazo'].values()), 2)).number_format = '#,##0.00'
+            if i['principal'] and i['quantidade']:  # horas do profissional por unidade do serviço, com a produtividade informada
+                ws.cell(row=linha, column=4, value=round(sum(i['horas_prazo'].values()) / i['quantidade'] / (produtividade / 100), 4)).number_format = '0.0000'
+                ws.cell(row=linha, column=6, value=f"h/{i['unidade']}")
             br = lambda v: f'{v:,.1f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
             outros = ', '.join(f"{nomes.get(k, k)} {br(v)} h" for k, v in sorted(i['horas'].items(), key=lambda x: -x[1]) if k != i['principal'])
             ws.cell(row=linha, column=5, value='sem composição: não entra' if i['sem_dados'] else '' if not i['principal'] else

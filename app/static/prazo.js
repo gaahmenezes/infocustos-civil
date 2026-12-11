@@ -47,7 +47,7 @@ function przPrazos(dados, equipe, cap, paralelas = new Set()) {
   const agenda = (e, ini) => {
     const [d, quem0] = przDias(e.horas_prazo_proprias || e.horas_proprias, equipe, cap); let quem = quem0;  // só quem define o prazo de cada serviço
     if (quem) gargalo[quem] = (gargalo[quem] || 0) + d;
-    if (d > 0) blocos.push({ etapa: e.id, ini, fim: ini + d, horas: e.horas_proprias });
+    if (d > 0) blocos.push({ etapa: e.id, ini, fim: ini + d, horas: e.horas_prazo_proprias || e.horas_proprias });
     const fs = filhas.get(e.id) || [];
     const fim = grupo(fs, ini + d);
     if (!quem) { const maior = fs.reduce((m, f) => (!m || res.get(f.id)[0] > res.get(m.id)[0] ? f : m), null); quem = maior ? res.get(maior.id)[1] : null; }
@@ -82,6 +82,13 @@ function przChips(horas, nomes, lim = 4) {
   const l = Object.entries(horas).sort((a, b) => b[1] - a[1]);
   const txt = l.slice(0, lim).map(([k, v]) => `${esc(nomes[k] || k)} <b>${horasFmt.format(v)} h</b>`).join(' · ');
   return txt + (l.length > lim ? ` · mais ${l.length - lim}` : '');
+}
+// horas por unidade do serviço (h/m², h/un...): só o profissional que define o prazo, com a produtividade informada
+const huFmt = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+function przHu(i, cfg) {
+  const h = przSoma(i.horas_prazo || {}), q = Number(i.quantidade) || 0;
+  if (!i.principal || !q) return '—';
+  return `${huFmt.format(h / q / ((Number(cfg.prod) || 100) / 100))} h/${unid(i.unidade)}`;
 }
 // quem define o prazo do serviço (só as horas dele contam) e, à parte, quem acompanha (não soma no prazo)
 function przQuem(i, nomes, lim = 3) {
@@ -188,11 +195,11 @@ window.desenharPrazo = async function (o) {
     return `<tbody class="prz-etapa n${e.nivel}${aberta ? ' aberta' : ''}"><tr class="prz-cab">
         <td class="n">${its.length ? `<button type="button" class="recolher" data-prz-abrir="${e.id}" aria-expanded="${aberta}" aria-label="${aberta ? 'Esconder' : 'Mostrar'} os serviços de ${esc(e.numero)}">›</button>` : ''}${e.numero}</td>
         <td class="desc">${esc(e.titulo)}</td><td class="num">${h ? `${horasFmt.format(h)} h` : '—'}</td>
-        <td class="num"><b>${h ? diasFmt.format(d) : '—'}</b></td><td>${quem ? esc(nomes[quem] || quem) : ''}</td></tr>
+        <td class="num">—</td><td>${quem ? esc(nomes[quem] || quem) : ''}</td></tr>
       ${aberta ? its.map((i) => `<tr class="prz-item"><td class="n">${i.numero}</td>
         <td class="desc"><span class="prz-cod">${esc(i.codigo)} · ${esc(rotuloBase(i.base, i.codigo))}</span> ${esc(i.descricao)}
           <span class="prz-chips">${i.sem_dados ? 'Sem composição: não entra na conta.' : (i.principal ? przQuem(i, nomes) : 'Sem mão de obra em horas.')}</span></td>
-        <td class="num">${i.principal ? `${horasFmt.format(przSoma(i.horas_prazo))} h` : '—'}</td><td class="num">${i.principal ? diasFmt.format(przDias(i.horas_prazo, calc.equipe, calc.cap)[0]) : ''}</td><td>${i.principal ? esc(nomes[i.principal] || '') : ''}</td></tr>`).join('') : ''}</tbody>`;
+        <td class="num">${i.principal ? `${horasFmt.format(przSoma(i.horas_prazo))} h` : '—'}</td><td class="num">${przHu(i, cfg)}</td><td>${i.principal ? esc(nomes[i.principal] || '') : ''}</td></tr>`).join('') : ''}</tbody>`;
   }).join('');
   const alvo = Number(cfg.alvo);
   corpo.innerHTML = `
@@ -208,16 +215,17 @@ window.desenharPrazo = async function (o) {
       <a class="botao" href="${przExcel(o, cfg, calc)}">Planilha do Excel (.xlsx)</a>
     </div>
     <div class="prz-resumo">
-      <div>Horas de mão de obra<b>${horasFmt.format(dados.horas_total)} h</b><span>${dados.profissionais.length} profissionais</span></div>
+      <div>Horas de quem define o prazo<b>${horasFmt.format(dados.horas_total)} h</b><span>${dados.profissionais.length} ${dados.profissionais.length === 1 ? 'profissional' : 'profissionais'}${dados.horas_todas > dados.horas_total ? ` · ${horasFmt.format(dados.horas_todas)} h com quem acompanha` : ''}</span></div>
       <div>Prazo estimado<b>${diasFmt.format(calc.total)} dias úteis</b><span>${qtdFmt.format(cfg.jornada)} h por dia${przMeses(calc.total)}</span></div>
       <div>Equipe${cfg.modo === 'prazo' ? ' necessária' : ''}<b>${Object.values(calc.equipe).reduce((s, n) => s + n, 0)} pessoas</b><span>${cfg.modo === 'prazo' ? (alvo > 0 ? `para ${qtdFmt.format(alvo)} dias úteis` : 'informe o prazo desejado') : 'altere na tabela abaixo'}</span></div>
     </div>
     ${cfg.modo === 'prazo' && !(alvo > 0) ? '<p class="fonte">Informe o prazo desejado para calcular a equipe. Enquanto isso, a conta usa 1 profissional de cada.</p>' : ''}
     <h3 class="prz-tit">Profissionais</h3>
-    <table class="planilha prz-tab"><thead><tr><th>Profissional</th><th class="num">Horas na obra</th><th class="num">Equipe</th><th class="num">Dias úteis com essa equipe</th><th></th></tr></thead><tbody>${linhasProf}</tbody></table>
+    <table class="planilha prz-tab"><thead><tr><th>Profissional</th><th class="num">Horas que definem o prazo</th><th class="num">Equipe</th><th class="num">Dias úteis com essa equipe</th><th></th></tr></thead><tbody>${linhasProf}</tbody></table>
+    ${dados.acompanham && dados.acompanham.length ? `<p class="fonte">Acompanham, sem entrar na conta do prazo nem da equipe: ${dados.acompanham.map((p) => `${esc(p.nome)} ${horasFmt.format(p.horas_todas)} h`).join(' · ')}. Servente e ajudante só contam nos serviços sem profissional.</p>` : ''}
     ${dados.mensais.length ? `<p class="fonte">Acompanhamento, em meses, fora da conta do prazo: ${dados.mensais.map((p) => `${esc(p.nome)} ${num2.format(p.meses)} ${p.meses >= 2 ? 'meses' : 'mês'}`).join(' · ')}.</p>` : ''}
     <div class="prz-tit-linha"><h3 class="prz-tit">Prazo por etapa</h3><button type="button" class="link-acao" data-prz-todos>${PRZ.servicos ? 'Esconder os serviços' : 'Mostrar os serviços de todas'}</button></div>
-    <table class="planilha prz-tab prz-etapas"><thead><tr><th>Item</th><th>Etapa e serviço</th><th class="num">Horas de quem define</th><th class="num">Dias úteis</th><th>Quem define o prazo</th></tr></thead>${linhasEtapa}</table>
+    <table class="planilha prz-tab prz-etapas"><thead><tr><th>Item</th><th>Etapa e serviço</th><th class="num">Horas de quem define</th><th class="num">Horas por unidade</th><th>Quem define o prazo</th></tr></thead>${linhasEtapa}</table>
     <h3 class="prz-tit">Cronograma</h3>
     <p class="fonte">Cada etapa começa quando a anterior termina. Marque "junto com a anterior" nas etapas que correm ao mesmo tempo${cfg.inicio ? '; as datas contam só os dias úteis (segunda a sexta, sem feriados)' : '; informe o início da obra para ver as datas'}.</p>
     ${przGantt(dados, calc, cfg, true)}
@@ -252,20 +260,21 @@ window.folhaPrazo = async function (emp, o) {
   return `<section class="folha">${cabecalhoFolha(emp, o)}
     <h2>Mão de obra e prazo</h2>
     <p class="rel-nota">Jornada de ${qtdFmt.format(cfg.jornada)} h por dia, produtividade de ${qtdFmt.format(cfg.prod)}% da base${cfg.modo === 'prazo' && Number(cfg.alvo) > 0 ? `, equipe calculada para ${qtdFmt.format(Number(cfg.alvo))} dias úteis` : ''}. Horas tiradas das composições, sem os encargos complementares. O prazo de cada serviço sai só das horas do profissional dele, sem somar servente nem ajudante; serviço sem profissional, pelo servente. Etapas em sequência, na ordem do orçamento${calc.paralelas.size ? ', a não ser as marcadas para correr junto com a anterior' : ''}.</p>
-    <div class="rel-prz-resumo"><div><span>Horas de mão de obra</span><b>${horasFmt.format(dados.horas_total)} h</b></div>
+    <div class="rel-prz-resumo"><div><span>Horas de quem define o prazo</span><b>${horasFmt.format(dados.horas_total)} h</b></div>
       <div><span>Prazo estimado</span><b>${diasFmt.format(calc.total)} dias úteis</b></div>
       <div><span>Equipe</span><b>${Object.values(calc.equipe).reduce((s, n) => s + n, 0)} pessoas</b></div></div>
     <h3>Profissionais</h3>
     <table class="rel-tabela"><thead><tr><th>Profissional</th><th class="num">Horas</th><th class="num">Equipe</th><th class="num">Dias úteis</th></tr></thead>
       <tbody>${dados.profissionais.map((p) => `<tr><td>${esc(p.nome)}</td><td class="num">${horasFmt.format(p.horas)}</td><td class="num">${calc.equipe[p.chave]}</td><td class="num">${diasFmt.format(p.horas / (calc.equipe[p.chave] * calc.cap))}</td></tr>`).join('')}</tbody></table>
+    ${dados.acompanham && dados.acompanham.length ? `<p class="rel-nota">Acompanham, sem entrar na conta do prazo nem da equipe: ${dados.acompanham.map((p) => `${esc(p.nome)} ${horasFmt.format(p.horas_todas)} h`).join(' · ')}.</p>` : ''}
     ${dados.mensais.length ? `<p class="rel-nota">Acompanhamento, fora da conta do prazo: ${dados.mensais.map((p) => `${esc(p.nome)} ${num2.format(p.meses)} ${p.meses >= 2 ? 'meses' : 'mês'}`).join(' · ')}.</p>` : ''}
     <h3>Prazo por etapa e horas por serviço</h3>
-    <table class="rel-tabela rel-niveis"><thead><tr><th>Item</th><th>Etapa e serviço</th><th class="num">Horas de quem define</th><th class="num">Dias úteis</th><th>Quem define o prazo</th></tr></thead>
+    <table class="rel-tabela rel-niveis"><thead><tr><th>Item</th><th>Etapa e serviço</th><th class="num">Horas de quem define</th><th class="num">Horas por unidade</th><th>Quem define o prazo</th></tr></thead>
       <tbody>${dados.etapas.map((e) => { const [d, quem] = calc.res.get(e.id); const h = przSoma(e.horas_prazo || e.horas);
-        return `<tr class="rel-etapa rel-n${e.nivel}"><td class="n">${e.numero}</td><td class="rel-tit">${esc(e.titulo)}</td><td class="num">${h ? horasFmt.format(h) : '—'}</td><td class="num">${h ? diasFmt.format(d) : '—'}</td><td>${quem ? esc(nomes[quem] || '') : ''}</td></tr>
+        return `<tr class="rel-etapa rel-n${e.nivel}"><td class="n">${e.numero}</td><td class="rel-tit">${esc(e.titulo)}</td><td class="num">${h ? horasFmt.format(h) : '—'}</td><td class="num">—</td><td>${quem ? esc(nomes[quem] || '') : ''}</td></tr>
         ${(itensDe.get(e.id) || []).map((i) => `<tr><td class="n">${i.numero}</td><td>${esc(i.descricao)}<span class="rel-prz-chips">${i.sem_dados ? 'Sem composição: não entra na conta.' : i.principal ? przQuem(i, nomes, 4) : ''}</span></td>
-          <td class="num">${i.principal ? horasFmt.format(przSoma(i.horas_prazo)) : '—'}</td><td class="num">${i.principal ? diasFmt.format(przDias(i.horas_prazo, calc.equipe, calc.cap)[0]) : ''}</td><td>${i.principal ? esc(nomes[i.principal] || '') : ''}</td></tr>`).join('')}`; }).join('')}</tbody>
-      <tfoot><tr><td></td><td>Prazo estimado da obra${cfg.inicio ? ` (${dataCurta(przData(cfg.inicio, 0))} a ${dataCurta(przFimData(cfg.inicio, 0, calc.total))})` : ''}</td><td class="num">${horasFmt.format(dados.etapas.filter((e) => !e.pai_id).reduce((t, e) => t + przSoma(e.horas_prazo || {}), 0))}</td><td class="num">${diasFmt.format(calc.total)}</td><td></td></tr></tfoot></table>
+          <td class="num">${i.principal ? horasFmt.format(przSoma(i.horas_prazo)) : '—'}</td><td class="num">${przHu(i, cfg)}</td><td>${i.principal ? esc(nomes[i.principal] || '') : ''}</td></tr>`).join('')}`; }).join('')}</tbody>
+      <tfoot><tr><td></td><td>Prazo estimado da obra: ${diasFmt.format(calc.total)} dias úteis${cfg.inicio ? ` (${dataCurta(przData(cfg.inicio, 0))} a ${dataCurta(przFimData(cfg.inicio, 0, calc.total))})` : ''}</td><td class="num">${horasFmt.format(dados.etapas.filter((e) => !e.pai_id).reduce((t, e) => t + przSoma(e.horas_prazo || {}), 0))}</td><td></td><td></td></tr></tfoot></table>
     <h3>Cronograma</h3>
     ${przGantt(dados, calc, cfg, false)}
     <h3>Histograma de mão de obra</h3>

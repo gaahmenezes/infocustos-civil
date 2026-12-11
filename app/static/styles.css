@@ -2576,3 +2576,5 @@ tr.linha-encargo td.total { font-style: normal; }
 .rel-sub-opcoes { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: -4px 0 14px; padding: 10px 14px; background: var(--superficie); border: 1px solid var(--linha); border-radius: var(--raio); }
 .rel-sub-opcoes input { accent-color: var(--acao-forte); }
 @media print { .rel-sub-opcoes { display: none !important; } }
+
+.rel-mo-mista { font-size: 7.5pt; color: var(--tinta-3); white-space: nowrap; }

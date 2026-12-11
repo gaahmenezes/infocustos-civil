@@ -127,20 +127,25 @@ function maoDeObraPorEtapa(o) {
   const total = new Map(o.etapas.map((e) => [e.id, propria.get(e.id)]));
   [...o.etapas].reverse().forEach((e) => { if (e.pai_id && total.has(e.pai_id)) total.set(e.pai_id, total.get(e.pai_id) + total.get(e.id)); });
   const geral = o.etapas.filter((e) => !e.pai_id).reduce((t, e) => t + total.get(e.id), 0);
-  return { deItem, total, geral };
+  // unidade da etapa: a dos serviços dela (com os de dentro), quando é uma só; a quantidade soma a deles
+  const un = new Map(o.etapas.map((e) => [e.id, { us: new Set(e.itens.map((i) => String(i.unidade || '').trim().toLowerCase())), q: e.itens.reduce((t, i) => t + (Number(i.quantidade) || 0), 0) }]));
+  [...o.etapas].reverse().forEach((e) => { const m = un.get(e.pai_id); if (m) { const f = un.get(e.id); f.us.forEach((u) => m.us.add(u)); m.q += f.q; } });
+  return { deItem, total, geral, un };
 }
 
 function folhaMaoDeObraValor(emp, o, analitico) {
   const m = maoDeObraPorEtapa(o);
   const custoEtapa = (e) => e.custo_total || 0;
-  const nota = `Mão de obra com o encargo social, pela divisão do custo de cada composição (a mesma da barra colorida do orçamento). Os encargos complementares (alimentação, transporte, EPI, ferramentas) as bases lançam como material e não entram. Valores de custo direto, sem BDI.`;
+  const nota = `Mão de obra com o encargo social, pela divisão do custo de cada composição (a mesma da barra colorida do orçamento). Os encargos complementares (alimentação, transporte, EPI, ferramentas) as bases lançam como material e não entram. Valores de custo direto, sem BDI.${analitico ? '' : ' Mão de obra por unidade: o valor da etapa dividido pela soma das quantidades dos serviços dela, quando todos usam a mesma unidade.'}`;
   let corpo, cab, pe;
   if (!analitico) {
-    cab = '<tr><th>Item</th><th>Etapa</th><th class="num">Custo direto (R$)</th><th class="num">Mão de obra (R$)</th><th class="num">% da etapa</th><th class="rel-peso">Peso na mão de obra</th></tr>';
+    cab = '<tr><th>Item</th><th>Etapa</th><th class="num">Custo direto (R$)</th><th class="num">Mão de obra (R$)</th><th class="num">Mão de obra por unidade</th><th class="rel-peso">Peso na mão de obra</th></tr>';
+    // por unidade: quando todos os serviços da etapa usam a mesma unidade (m², m³, un...)
+    const porUn = (e, v) => { const u = m.un.get(e.id); if (!u || !u.q || !v) return '—'; if (u.us.size !== 1) return '<span class="rel-mo-mista">unid. diferentes</span>'; return `${money(v / u.q)}/${unid([...u.us][0])}`; };
     corpo = o.etapas.map((e) => { const v = m.total.get(e.id), c = custoEtapa(e), peso = m.geral ? v / m.geral : 0;
       return `<tr class="rel-n${e.nivel}"><td class="n">${e.numero}</td><td class="rel-tit">${esc(e.titulo)}</td><td class="num">${money(c)}</td><td class="num">${money(v)}</td>
-        <td class="num">${c ? pct1.format(v / c) : '—'}</td><td class="rel-peso">${e.nivel < 3 ? `<span class="peso"><i style="width:${peso * 100}%"></i></span>` : ''}${pct1.format(peso)}</td></tr>`; }).join('');
-    pe = `<tr><td></td><td>Total</td><td class="num">${money(o.custo_total)}</td><td class="num">${money(m.geral)}</td><td class="num">${o.custo_total ? pct1.format(m.geral / o.custo_total) : '—'}</td><td></td></tr>`;
+        <td class="num">${porUn(e, v)}</td><td class="rel-peso">${e.nivel < 3 ? `<span class="peso"><i style="width:${peso * 100}%"></i></span>` : ''}${pct1.format(peso)}</td></tr>`; }).join('');
+    pe = `<tr><td></td><td>Total</td><td class="num">${money(o.custo_total)}</td><td class="num">${money(m.geral)}</td><td></td><td></td></tr>`;
   } else {
     cab = '<tr><th>Item</th><th>Código</th><th>Descrição</th><th>Un.</th><th class="num">Quant.</th><th class="num">Mão de obra unit.</th><th class="num">Mão de obra (R$)</th><th class="num">% do item</th></tr>';
     corpo = o.etapas.map((e) => `<tr class="rel-etapa rel-n${e.nivel}"><td class="n">${e.numero}</td><td colspan="5" class="rel-tit">${esc(e.titulo)}</td><td class="num">${money(m.total.get(e.id))}</td><td></td></tr>

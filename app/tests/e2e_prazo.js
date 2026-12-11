@@ -15,13 +15,13 @@ const U = 'http://localhost:8000';
   ok(Math.abs(esc.horas['operador de escavadeira'] - 53.48) < 0.05, `Horas do operador na escavação: ${esc.horas['operador de escavadeira']}`);
   ok(!Object.keys(esc.horas).some((k) => /alimenta|transporte|epi|curso/.test(k)), 'Encargos complementares não entram como horas');
   const cel = d.etapas.find((e) => e.id === c);
-  ok(Math.abs(Object.values(cel.horas).reduce((s, v) => s + v, 0) - d.horas_total) < 0.1, 'A célula soma as horas das subetapas');
+  ok(Math.abs(Object.values(cel.horas).reduce((s, v) => s + v, 0) - d.horas_todas) < 0.1, 'A célula soma as horas das subetapas');
   await p.goto(`${U}/#/orcamento/${o.id}/prazo`); await p.waitForSelector('.prz-resumo');
   // o prazo sai só do profissional de cada serviço (aqui o armador e o operador): servente a mais não muda o prazo
   const prazo = () => p.textContent('.prz-resumo div:nth-child(2) b');
   const muda = async (chave, n) => { await p.fill(`[data-prz-eq="${chave}"]`, n); await p.press(`[data-prz-eq="${chave}"]`, 'Tab'); await p.waitForTimeout(300); };
-  const antes = await prazo(); await muda('servente de obras', '3'); const comServentes = await prazo();
-  ok(antes === comServentes, `Servente a mais não muda o prazo quando o serviço tem profissional: ${antes} → ${comServentes}`);
+  const antes = await prazo();
+  ok(!(await p.$('[data-prz-eq="servente de obras"]')) && (await p.textContent('#orc-corpo')).includes('Acompanham'), 'Servente só acompanha quando o serviço tem profissional: fora da equipe e do prazo');
   const itemEst = d.itens.find((i) => i.codigo === '100651'), itemEsc = d.itens.find((i) => i.codigo === '102276');
   ok(itemEst.principal === 'armador' && itemEsc.principal === 'operador de escavadeira', `Quem define: estaca ${itemEst.principal}, escavação ${itemEsc.principal}`);
   await muda('armador', '3'); const depois = await prazo();
