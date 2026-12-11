@@ -2578,3 +2578,17 @@ tr.linha-encargo td.total { font-style: normal; }
 @media print { .rel-sub-opcoes { display: none !important; } }
 
 .rel-mo-mista { font-size: 7.5pt; color: var(--tinta-3); white-space: nowrap; }
+/* encargos editáveis com o mesmo desenho do modelo da CEHOP: mesma altura de linha, valor com %, código sem negrito */
+/* o campo ocupa a altura do texto: a linha fica com o mesmo espaçamento do modelo (nas duas densidades) */
+.enc.enc-editavel .planilha td, :root[data-densidade="compacta"] .enc.enc-editavel .planilha td { padding-top: 0; padding-bottom: 0; }
+.enc-editavel .enc-in { min-height: 0; height: auto; padding: var(--enc-pad, 6px) 7px; line-height: 1.45; font-size: 14px; border-radius: 4px; }
+:root[data-densidade="compacta"] .enc-editavel { --enc-pad: 3px; }
+.enc-editavel .enc-grupo td { padding-top: 0; padding-bottom: 0; }
+.enc-editavel .enc-in.enc-cod { font-weight: 400; padding-left: 0; }
+.enc-editavel .enc-in:not(:focus):not(:hover) { padding-left: 0; }
+.enc-editavel .enc-grupo .enc-in, .enc-editavel .enc-grupo td { font-weight: 650; }
+.enc-pct { display: inline-flex; align-items: center; justify-content: flex-end; gap: 0; white-space: nowrap; }
+.enc-editavel .enc-in.qtd { width: 72px; padding-right: 0; }
+.enc-editavel .enc-in.qtd:focus, .enc-editavel .enc-in.qtd:hover { padding-right: 4px; }
+.enc-editavel .mini { width: 24px; height: 24px; }
+.enc-acoes { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; }

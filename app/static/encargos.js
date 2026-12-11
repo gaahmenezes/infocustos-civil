@@ -51,19 +51,20 @@ async function desenharBaseEncargos(id, dados) {
             <button type="button" class="mini" data-enc-tirar="${tipo}:${k}" aria-label="Tirar o grupo ${esc(l.grupo)} e os itens dele">✕</button></td></tr>`
       : `<tr data-enc-linha="${k}"><td class="cod"><input class="enc-in enc-cod" data-enc-k="${tipo}:${k}" data-enc-c="item" value="${esc(l.item)}" maxlength="20" aria-label="Código do item"></td>
           <td><input class="enc-in" data-enc-k="${tipo}:${k}" data-enc-c="descricao" value="${esc(l.descricao)}" maxlength="300" placeholder="Descrição" aria-label="Descrição do item ${esc(l.item)}"></td>
-          <td class="num"><input class="enc-in qtd" inputmode="decimal" data-enc-k="${tipo}:${k}" data-enc-c="valor" value="${num2.format(l.valor)}" aria-label="Percentual do item ${esc(l.item)}"></td>
+          <td class="num"><span class="enc-pct"><input class="enc-in qtd" inputmode="decimal" data-enc-k="${tipo}:${k}" data-enc-c="valor" value="${num2.format(l.valor)}" aria-label="Percentual do item ${esc(l.item)}">%</span></td>
           <td class="ctrl"><button type="button" class="mini" data-enc-tirar="${tipo}:${k}" aria-label="Tirar o item ${esc(l.item)}">✕</button></td></tr>`).join('');
     return `<section class="ficha enc enc-editavel" data-enc-tipo="${tipo}">
       <header class="enc-cab"><div><h2>${titulo}</h2><p class="sub">${nota}</p></div><span class="enc-total">${num2.format(q.total)}%</span></header>
-      <div class="tabela-rola"><table class="planilha"><thead><tr><th>Item</th><th>Descrição</th><th class="num">Valor (%)</th><th class="ctrl" aria-label="Ações"></th></tr></thead>
+      <div class="tabela-rola"><table class="planilha"><thead><tr><th>Item</th><th>Descrição</th><th class="num">Valor</th><th class="ctrl" aria-label="Ações"></th></tr></thead>
         <tbody>${linhas}</tbody>
         <tfoot><tr><td></td><td><b>Total do encargo social</b></td><td class="num"><b>${num2.format(q.total)}%</b></td><td></td></tr></tfoot></table></div>
-      <button type="button" class="link-acao" data-enc-grupo="${tipo}">+ Grupo${grupos.length ? ` ${String.fromCharCode(Math.max(...grupos.map((g) => g.charCodeAt(0))) + 1)}` : ''}</button>
+      <div class="enc-acoes"><button type="button" class="link-acao" data-enc-ordenar="${tipo}" title="Grupos de A a Z e, dentro de cada grupo, os itens pelo código (A01, A02, ..., A10)">Ordenar pelo código</button>
+      <button type="button" class="link-acao" data-enc-grupo="${tipo}">+ Grupo${grupos.length ? ` ${String.fromCharCode(Math.max(...grupos.map((g) => g.charCodeAt(0))) + 1)}` : ''}</button></div>
     </section>`;
   };
   d.innerHTML = `<div class="pagina encargos">
     <header class="pag-cab"><div><h1>Encargos sociais</h1>
-      <p class="sub">Base da empresa: edite os itens e os totais são refeitos. As composições próprias que usam esta base acompanham.</p></div></header>
+      <p class="sub">Base da empresa: edite os itens e os totais são refeitos. As composições próprias que usam esta base acompanham.</p></div>${typeof seletorDensidade === 'function' ? seletorDensidade() : ''}</header>
     ${barraBasesEnc(bases, b.id)}
     <div class="enc-base-cab">
       <label class="enc-nome">Nome da base<input id="enc-nome" value="${esc(b.nome)}" maxlength="120"></label>
@@ -105,6 +106,14 @@ async function desenharBaseEncargos(id, dados) {
     gravar({ [tipo]: l }, `Item ${novo} incluído. Preencha a descrição e o percentual.`).then(() => {
       const el = $(`[data-enc-k="${tipo}:${fim + 1}"][data-enc-c="descricao"]`); if (el) el.focus();
     });
+  }));
+  // ordem pelo código: grupos de A a Z; em cada grupo, a linha do grupo e depois os itens em ordem numérica (A2 antes de A10)
+  d.querySelectorAll('[data-enc-ordenar]').forEach((bt) => bt.addEventListener('click', () => {
+    const tipo = bt.dataset.encOrdenar, l = linhasDe(tipo);
+    const cmp = (a, b) => a.localeCompare(b, 'pt-BR', { numeric: true, sensitivity: 'base' });
+    const ordem = [...l].sort((a, b) => cmp(a.grupo, b.grupo) || ((b.item === b.grupo) - (a.item === a.grupo)) || cmp(a.item, b.item));
+    if (ordem.every((x, i) => x === l[i])) { avisar('Já está em ordem pelo código.'); return; }
+    gravar({ [tipo]: ordem }, 'Itens em ordem pelo código.');
   }));
   d.querySelectorAll('[data-enc-grupo]').forEach((bt) => bt.addEventListener('click', () => {
     const tipo = bt.dataset.encGrupo, l = linhasDe(tipo), gs = l.map((x) => x.grupo.charCodeAt(0)).filter((x) => x >= 65 && x <= 90);
