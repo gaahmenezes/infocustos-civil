@@ -5,13 +5,14 @@
 const EMPRESA_CHAVE = 'infocustos-empresa';
 function lerEmpresa() { try { return JSON.parse(localStorage.getItem(EMPRESA_CHAVE) || '{}') || {}; } catch (_) { return {}; } }
 function gravarEmpresa(e) { try { localStorage.setItem(EMPRESA_CHAVE, JSON.stringify(e)); return true; } catch (_) { return false; } }
-const REL = { capa: true, tipo: 'sintetico', logo: null };
+const REL = { capa: true, tipo: 'sintetico', moModo: 'sintetico', logo: null };
 const TIPOS_REL = [['sintetico', 'Orçamento sintético', 'Resumo por etapa e planilha com os itens'],
   ['analitico', 'Orçamento analítico', 'Cada serviço com a composição dele: insumos, coeficientes e custos'],
   ['abc-mat', 'Curva ABC de materiais', 'Materiais da obra inteira, das composições abertas até o insumo'],
   ['abc-serv', 'Curva ABC de serviços', 'Serviços do orçamento ordenados pelo valor'],
+  ['mo-valor', 'Mão de obra por etapa', 'Só o valor da mão de obra de cada etapa, sintético ou analítico'],
   ['prazo', 'Mão de obra e prazo', 'Horas por profissional, etapa e serviço, e o prazo estimado']];
-try { const g = JSON.parse(localStorage.getItem('infocustos-relatorio') || '{}') || {}; REL.capa = g.capa !== false; if (TIPOS_REL.some((t) => t[0] === g.tipo)) REL.tipo = g.tipo; } catch (_) { /* padrão */ }
+try { const g = JSON.parse(localStorage.getItem('infocustos-relatorio') || '{}') || {}; REL.capa = g.capa !== false; if (g.moModo === 'analitico') REL.moModo = 'analitico'; if (TIPOS_REL.some((t) => t[0] === g.tipo)) REL.tipo = g.tipo; } catch (_) { /* padrão */ }
 // no papel, o percentual tem sempre uma casa (8,0% ao lado de 1,9%)
 const pct1 = new Intl.NumberFormat('pt-BR', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
 // sem BDI (0%): custo e preço são o mesmo número, e o relatório mostra uma coluna só
@@ -114,6 +115,49 @@ function folhaABC(emp, o) {
     ${rodapeFolha(o)}</section>`;
 }
 
+// valor da mão de obra (com o encargo social) de cada serviço, pela divisão do custo da composição; cada nível soma o
+// que está dentro. Custo direto, sem BDI.
+function maoDeObraPorEtapa(o) {
+  const deItem = new Map(), propria = new Map();
+  for (const e of o.etapas) {
+    let t = 0;
+    for (const i of e.itens) { const v = (i.custo_total || 0) * ((i.div && i.div.mo) || 0); deItem.set(i.id, v); t += v; }
+    propria.set(e.id, t);
+  }
+  const total = new Map(o.etapas.map((e) => [e.id, propria.get(e.id)]));
+  [...o.etapas].reverse().forEach((e) => { if (e.pai_id && total.has(e.pai_id)) total.set(e.pai_id, total.get(e.pai_id) + total.get(e.id)); });
+  const geral = o.etapas.filter((e) => !e.pai_id).reduce((t, e) => t + total.get(e.id), 0);
+  return { deItem, total, geral };
+}
+
+function folhaMaoDeObraValor(emp, o, analitico) {
+  const m = maoDeObraPorEtapa(o);
+  const custoEtapa = (e) => e.custo_total || 0;
+  const nota = `Mão de obra com o encargo social, pela divisão do custo de cada composição (a mesma da barra colorida do orçamento). Os encargos complementares (alimentação, transporte, EPI, ferramentas) as bases lançam como material e não entram. Valores de custo direto, sem BDI.`;
+  let corpo, cab, pe;
+  if (!analitico) {
+    cab = '<tr><th>Item</th><th>Etapa</th><th class="num">Custo direto (R$)</th><th class="num">Mão de obra (R$)</th><th class="num">% da etapa</th><th class="rel-peso">Peso na mão de obra</th></tr>';
+    corpo = o.etapas.map((e) => { const v = m.total.get(e.id), c = custoEtapa(e), peso = m.geral ? v / m.geral : 0;
+      return `<tr class="rel-n${e.nivel}"><td class="n">${e.numero}</td><td class="rel-tit">${esc(e.titulo)}</td><td class="num">${money(c)}</td><td class="num">${money(v)}</td>
+        <td class="num">${c ? pct1.format(v / c) : '—'}</td><td class="rel-peso">${e.nivel < 3 ? `<span class="peso"><i style="width:${peso * 100}%"></i></span>` : ''}${pct1.format(peso)}</td></tr>`; }).join('');
+    pe = `<tr><td></td><td>Total</td><td class="num">${money(o.custo_total)}</td><td class="num">${money(m.geral)}</td><td class="num">${o.custo_total ? pct1.format(m.geral / o.custo_total) : '—'}</td><td></td></tr>`;
+  } else {
+    cab = '<tr><th>Item</th><th>Código</th><th>Descrição</th><th>Un.</th><th class="num">Quant.</th><th class="num">Mão de obra unit.</th><th class="num">Mão de obra (R$)</th><th class="num">% do item</th></tr>';
+    corpo = o.etapas.map((e) => `<tr class="rel-etapa rel-n${e.nivel}"><td class="n">${e.numero}</td><td colspan="5" class="rel-tit">${esc(e.titulo)}</td><td class="num">${money(m.total.get(e.id))}</td><td></td></tr>
+      ${e.itens.map((i) => { const v = m.deItem.get(i.id), f = (i.div && i.div.mo) || 0;
+        return `<tr><td class="n">${i.numero}</td><td class="rel-cod">${esc(i.codigo)}<span>${esc(rotuloBase(i.base, i.codigo))}</span></td><td>${esc(i.descricao)}</td><td>${esc(i.unidade)}</td>
+          <td class="num">${qtdFmt.format(i.quantidade)}</td><td class="num">${money((i.custo_unit || 0) * f)}</td><td class="num">${money(v)}</td><td class="num">${pct1.format(f)}</td></tr>`; }).join('')}`).join('');
+    pe = `<tr class="rel-geral"><td colspan="6">Total de mão de obra</td><td class="num">${money(m.geral)}</td><td class="num">${o.custo_total ? pct1.format(m.geral / o.custo_total) : ''}</td></tr>`;
+  }
+  return `<section class="folha">${cabecalhoFolha(emp, o)}
+    <h2>Mão de obra por etapa${analitico ? ' — analítico' : ''}</h2>
+    <div class="rel-prz-resumo"><div><span>Mão de obra</span><b>${brl.format(m.geral)}</b></div><div><span>Custo direto</span><b>${brl.format(o.custo_total)}</b></div>
+      <div><span>Participação da mão de obra</span><b>${o.custo_total ? pct1.format(m.geral / o.custo_total) : '—'}</b></div></div>
+    <table class="rel-tabela rel-niveis${analitico ? ' rel-planilha' : ' rel-resumo'}"><thead>${cab}</thead><tbody>${corpo}</tbody><tfoot>${pe}</tfoot></table>
+    <p class="rel-nota">${nota}</p>
+    ${rodapeFolha(o)}</section>`;
+}
+
 async function folhaABCMateriais(emp, o) {
   const r = await req(`/api/orcamentos/${o.id}/abc?tipo=insumos&so_material=true`);
   return `<section class="folha">${cabecalhoFolha(emp, o)}
@@ -180,11 +224,15 @@ window.desenharRelatorio = async function (o) {
     <fieldset class="rel-tipos"><legend>Qual relatório emitir</legend>
       ${TIPOS_REL.map(([k, nome, dica]) => `<label class="rel-tipo"><input type="radio" name="rel-tipo" value="${k}"${k === tipo[0] ? ' checked' : ''}><b>${nome}</b><span>${dica}</span></label>`).join('')}
     </fieldset>
+    ${tipo[0] === 'mo-valor' ? `<div class="rel-sub-opcoes" role="radiogroup" aria-label="Detalhe do relatório de mão de obra">
+      <label class="rel-opcao"><input type="radio" name="rel-mo" value="sintetico"${REL.moModo !== 'analitico' ? ' checked' : ''}>Sintético: um valor por etapa</label>
+      <label class="rel-opcao"><input type="radio" name="rel-mo" value="analitico"${REL.moModo === 'analitico' ? ' checked' : ''}>Analítico: a mão de obra de cada serviço dentro da etapa</label></div>` : ''}
     ${emp.nome ? '' : '<p class="rel-aviso">O relatório sai com o nome e o logotipo da sua empresa. <button type="button" class="link-acao" data-empresa>Preencher os dados da empresa</button></p>'}
     <div class="relatorio" id="relatorio"><p class="carregando">Montando o relatório…</p></div>
   </div>`;
-  const gravar = () => { try { localStorage.setItem('infocustos-relatorio', JSON.stringify({ capa: REL.capa, tipo: REL.tipo })); } catch (_) { /* ok */ } };
+  const gravar = () => { try { localStorage.setItem('infocustos-relatorio', JSON.stringify({ capa: REL.capa, tipo: REL.tipo, moModo: REL.moModo })); } catch (_) { /* ok */ } };
   d.querySelectorAll('[name="rel-tipo"]').forEach((r) => r.addEventListener('change', () => { REL.tipo = r.value; gravar(); window.desenharRelatorio(o); }));
+  d.querySelectorAll('[name="rel-mo"]').forEach((r) => r.addEventListener('change', () => { REL.moModo = r.value; gravar(); window.desenharRelatorio(o); }));
   d.querySelector('[data-rel-capa]').addEventListener('change', (e) => { REL.capa = e.target.checked; gravar(); window.desenharRelatorio(o); });
   const rel = $('#relatorio');
   REL.vez = (REL.vez || 0) + 1; const vez = REL.vez;
@@ -195,6 +243,7 @@ window.desenharRelatorio = async function (o) {
     else if (tipo[0] === 'analitico') { const a = await folhaAnalitica(emp, o, progresso); miolo = a === null ? null : folhaResumo(emp, o) + a; }
     else if (tipo[0] === 'abc-mat') miolo = await folhaABCMateriais(emp, o);
     else if (tipo[0] === 'abc-serv') miolo = folhaABC(emp, o);
+    else if (tipo[0] === 'mo-valor') miolo = folhaMaoDeObraValor(emp, o, REL.moModo === 'analitico');
     else miolo = await window.folhaPrazo(emp, o);
   } catch (e) { miolo = `<div class="erro"><b>Não foi possível montar o relatório.</b><br>${esc(e.message)}</div>`; }
   if (vez !== REL.vez || miolo === null || !document.body.contains(rel)) return;  // a pessoa saiu da tela ou mudou o tipo enquanto carregava

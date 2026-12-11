@@ -5,7 +5,9 @@ composições auxiliares abertas até o fim. Os encargos complementares (aliment
 ficam de fora: não são tempo de trabalho na obra. Profissional em "mês" (encarregado, engenheiro) não entra na conta
 do prazo: aparece à parte, como acompanhamento.
 
-Prazo de um grupo de serviços = o maior entre os profissionais de (horas / (equipe x jornada x produtividade)).
+Prazo de um serviço = horas do profissional dele / (equipe x jornada x produtividade): só o profissional (pedreiro,
+pintor...), sem somar servente nem ajudante; serviço sem profissional, pelo servente. Num grupo de serviços, cada
+profissional soma as horas dos serviços que ele define, e vale o maior.
 As etapas correm em sequência, na ordem do orçamento: o prazo de cada nível é a soma dos de dentro.
 """
 import io
@@ -106,10 +108,36 @@ def horas_do_item(b, i, ref_orc):
     return destino
 
 
+# Quem define o prazo de um serviço: o profissional dele (pedreiro, pintor, eletricista, operador...), só as horas dele,
+# sem somar servente, ajudante nem encarregado. Serviço sem profissional: o servente (ou, sem servente, o ajudante).
+APOIO = ('servente', 'ajudante', 'auxiliar', 'meio oficial', 'meio-oficial')
+SUPERVISAO = ('encarregado', 'engenheiro', 'mestre de obra', 'apontador', 'almoxarife', 'vigia', 'vigilante',
+              'tecnico de seguranca', 'tecnico em seguranca', 'arquiteto', 'desenhista')
+
+
+def papel(chave):
+    if any(x in chave for x in SUPERVISAO):
+        return 'supervisao'
+    if any(x in chave for x in APOIO):
+        return 'apoio'
+    return 'profissional'
+
+
+def principal(horas):
+    """O profissional que define o prazo de um serviço (o de mais horas, se houver mais de um)."""
+    if not horas:
+        return None
+    for escolha in (lambda k: papel(k) == 'profissional', lambda k: 'servente' in k, lambda k: papel(k) == 'apoio', lambda k: True):
+        cands = [k for k in horas if escolha(k)]
+        if cands:
+            return max(cands, key=lambda k: horas[k])
+
+
 def mao_de_obra(o):
     """Horas por item, por etapa (com o que está dentro) e por profissional, do orçamento já calculado `o`."""
     profs, itens, sem_dados = {}, [], 0
     por_etapa = defaultdict(lambda: defaultdict(float))
+    prazo_etapa = defaultdict(lambda: defaultdict(float))  # só as horas de quem define o prazo de cada serviço
     with orc_mod._base_conn() as b:
         for e in o['etapas']:
             for i in e['itens']:
@@ -123,19 +151,24 @@ def mao_de_obra(o):
                     if v['h']:
                         horas[k] = round(v['h'], 4)
                         por_etapa[e['id']][k] += v['h']
+                quem = principal(horas)
+                if quem:
+                    prazo_etapa[e['id']][quem] += horas[quem]
                 itens.append({'id': i['id'], 'numero': i['numero'], 'etapa_id': e['id'], 'tipo': i['tipo'], 'base': i['base'],
                               'codigo': i['codigo'], 'descricao': i['descricao'], 'unidade': i['unidade'], 'quantidade': i['quantidade'],
-                              'horas': horas, 'sem_dados': h is None})
+                              'horas': horas, 'principal': quem, 'horas_prazo': {quem: horas[quem]} if quem else {}, 'sem_dados': h is None})
     # cada nível soma o que está dentro (as etapas vêm na ordem da planilha: as de dentro logo depois da mãe)
     etapas = [{'id': e['id'], 'numero': e['numero'], 'nivel': e['nivel'], 'titulo': e['titulo'], 'pai_id': e.get('pai_id'),
-               'horas_proprias': {k: round(v, 4) for k, v in por_etapa[e['id']].items()}} for e in o['etapas']]
-    soma = {e['id']: defaultdict(float, por_etapa[e['id']]) for e in etapas}
-    for e in reversed(etapas):
-        if e['pai_id'] in soma:
-            for k, v in soma[e['id']].items():
-                soma[e['pai_id']][k] += v
-    for e in etapas:
-        e['horas'] = {k: round(v, 4) for k, v in soma[e['id']].items() if v}
+               'horas_proprias': {k: round(v, 4) for k, v in por_etapa[e['id']].items()},
+               'horas_prazo_proprias': {k: round(v, 4) for k, v in prazo_etapa[e['id']].items()}} for e in o['etapas']]
+    for campo, fonte in (('horas', por_etapa), ('horas_prazo', prazo_etapa)):
+        soma = {e['id']: defaultdict(float, fonte[e['id']]) for e in etapas}
+        for e in reversed(etapas):
+            if e['pai_id'] in soma:
+                for k, v in soma[e['id']].items():
+                    soma[e['pai_id']][k] += v
+        for e in etapas:
+            e[campo] = {k: round(v, 4) for k, v in soma[e['id']].items() if v}
     lista = sorted(profs.values(), key=lambda p: (-p['horas'], -p['meses']))
     for p in lista:
         p['horas'], p['meses'] = round(p['horas'], 2), round(p['meses'], 4)
@@ -176,7 +209,7 @@ def prazos(dados, equipe, jornada, produtividade, paralelas=frozenset()):
         return fim
 
     def agenda(e, ini):
-        d, quem = dias(e['horas_proprias'], equipe, jornada, produtividade)
+        d, quem = dias(e.get('horas_prazo_proprias', e['horas_proprias']), equipe, jornada, produtividade)
         fim = grupo(filhas[e['id']], ini + d)
         if quem is None:  # a etapa não tem itens diretos: o gargalo é o da filha mais longa
             maior = max(filhas[e['id']], key=lambda f: res[f['id']][0], default=None)
@@ -246,7 +279,7 @@ def exportar(oid: int, jornada: float = Query(8, gt=0, le=24), produtividade: fl
             linha += 1
             ws.cell(row=linha, column=1, value=p['nome']); ws.cell(row=linha, column=2, value=p['meses']).number_format = '#,##0.00'
         linha += 2
-    orc_mod._cab(ws, linha, ['Item', 'Etapa / serviço', 'Horas de mão de obra', 'Dias úteis', 'Quem define o prazo', 'Começa no dia útil', 'Termina no dia útil']
+    orc_mod._cab(ws, linha, ['Item', 'Etapa / serviço', 'Horas de quem define o prazo', 'Dias úteis', 'Quem define o prazo', 'Começa no dia útil', 'Termina no dia útil']
                  + (['Início', 'Fim'] if quando else []), [10, 70, 18, 12, 30, 14, 14, 12, 12])
     ws.column_dimensions['A'].width = 44
     por_etapa = defaultdict(list)
@@ -255,7 +288,7 @@ def exportar(oid: int, jornada: float = Query(8, gt=0, le=24), produtividade: fl
     for e in dados['etapas']:
         linha += 1
         d, quem, ini, fim = res[e['id']]
-        vals = [e['numero'], ('   ' * (e['nivel'] - 1)) + e['titulo'], round(sum(e['horas'].values()), 1), round(d, 1), nomes.get(quem, ''),
+        vals = [e['numero'], ('   ' * (e['nivel'] - 1)) + e['titulo'], round(sum(e['horas_prazo'].values()), 1), round(d, 1), nomes.get(quem, ''),
                 round(ini, 1) if d else None, round(fim, 1) if d else None]
         if quando and d:
             vals += list(quando(ini, fim))
@@ -267,9 +300,11 @@ def exportar(oid: int, jornada: float = Query(8, gt=0, le=24), produtividade: fl
             linha += 1
             ws.cell(row=linha, column=1, value=i['numero'])
             ws.cell(row=linha, column=2, value=('   ' * e['nivel']) + f"{i['codigo']} {i['descricao']}").alignment = Alignment(wrap_text=True)
-            ws.cell(row=linha, column=3, value=round(sum(i['horas'].values()), 2)).number_format = '#,##0.00'
-            ws.cell(row=linha, column=5, value='sem composição: não entra' if i['sem_dados'] else
-                    ' · '.join(f"{nomes.get(k, k)} {v:,.1f} h".replace(',', 'X').replace('.', ',').replace('X', '.') for k, v in sorted(i['horas'].items(), key=lambda x: -x[1])))
+            ws.cell(row=linha, column=3, value=round(sum(i['horas_prazo'].values()), 2)).number_format = '#,##0.00'
+            br = lambda v: f'{v:,.1f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
+            outros = ', '.join(f"{nomes.get(k, k)} {br(v)} h" for k, v in sorted(i['horas'].items(), key=lambda x: -x[1]) if k != i['principal'])
+            ws.cell(row=linha, column=5, value='sem composição: não entra' if i['sem_dados'] else '' if not i['principal'] else
+                    f"{nomes.get(i['principal'], i['principal'])} {br(i['horas'][i['principal']])} h" + (f' (acompanham: {outros})' if outros else ''))
     buf = io.BytesIO(); wb.save(buf); buf.seek(0)
     return StreamingResponse(buf, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                              headers={'Content-Disposition': orc_mod.disposicao(f"prazo_{o['nome']}.xlsx")})

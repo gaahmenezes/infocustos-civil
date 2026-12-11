@@ -2571,3 +2571,8 @@ tr.linha-encargo td.total { font-style: normal; }
 #orc-totais .total.onda { animation: onda-total var(--t-desenho) var(--suave); animation-delay: var(--atraso, 0ms); border-radius: var(--raio-p); }
 @keyframes onda-total { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--acao) 55%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
 @media (prefers-reduced-motion: reduce) { .onda, .planilha-orc td.onda, #orc-totais .total.onda { animation: none; } }
+
+/* relatório de mão de obra por etapa: sintético ou analítico */
+.rel-sub-opcoes { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: -4px 0 14px; padding: 10px 14px; background: var(--superficie); border: 1px solid var(--linha); border-radius: var(--raio); }
+.rel-sub-opcoes input { accent-color: var(--acao-forte); }
+@media print { .rel-sub-opcoes { display: none !important; } }

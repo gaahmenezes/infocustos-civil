@@ -17,10 +17,15 @@ const U = 'http://localhost:8000';
   const cel = d.etapas.find((e) => e.id === c);
   ok(Math.abs(Object.values(cel.horas).reduce((s, v) => s + v, 0) - d.horas_total) < 0.1, 'A célula soma as horas das subetapas');
   await p.goto(`${U}/#/orcamento/${o.id}/prazo`); await p.waitForSelector('.prz-resumo');
-  const antes = await p.textContent('.prz-resumo div:nth-child(2) b');
-  await p.fill('[data-prz-eq="servente de obras"]', '3'); await p.press('[data-prz-eq="servente de obras"]', 'Tab'); await p.waitForTimeout(300);
-  const depois = await p.textContent('.prz-resumo div:nth-child(2) b');
-  ok(antes !== depois, `Mais serventes encurtam o prazo: ${antes} → ${depois}`);
+  // o prazo sai só do profissional de cada serviço (aqui o armador e o operador): servente a mais não muda o prazo
+  const prazo = () => p.textContent('.prz-resumo div:nth-child(2) b');
+  const muda = async (chave, n) => { await p.fill(`[data-prz-eq="${chave}"]`, n); await p.press(`[data-prz-eq="${chave}"]`, 'Tab'); await p.waitForTimeout(300); };
+  const antes = await prazo(); await muda('servente de obras', '3'); const comServentes = await prazo();
+  ok(antes === comServentes, `Servente a mais não muda o prazo quando o serviço tem profissional: ${antes} → ${comServentes}`);
+  const itemEst = d.itens.find((i) => i.codigo === '100651'), itemEsc = d.itens.find((i) => i.codigo === '102276');
+  ok(itemEst.principal === 'armador' && itemEsc.principal === 'operador de escavadeira', `Quem define: estaca ${itemEst.principal}, escavação ${itemEsc.principal}`);
+  await muda('armador', '3'); const depois = await prazo();
+  ok(antes !== depois, `Mais armadores encurtam o prazo: ${antes} → ${depois}`);
   // cronograma: a segunda subetapa junto com a primeira encurta a obra; histograma desenhado
   const soma = await p.textContent('.prz-resumo div:nth-child(2) b');
   await p.check(`[data-prz-junto="${s2}"]`); await p.waitForTimeout(300);
@@ -34,7 +39,7 @@ const U = 'http://localhost:8000';
   const dias = Number((await p.textContent('.prz-resumo div:nth-child(2) b')).replace(/[^\d,]/g, '').replace(',', '.'));
   ok(dias > 0 && dias <= 5, `Equipe calculada cabe no prazo de 5 dias: ${dias}`);
   ok((await p.request.get(await p.getAttribute('.prz-opcoes a.botao', 'href').then((h) => U + h))).ok(), 'Planilha do Excel da análise de prazo');
-  for (const [t, h2] of [['sintetico', 'Planilha orçamentária'], ['analitico', 'Orçamento analítico'], ['abc-mat', 'Curva ABC de materiais'], ['abc-serv', 'Curva ABC de serviços'], ['prazo', 'Mão de obra e prazo']]) {
+  for (const [t, h2] of [['mo-valor', 'Mão de obra por etapa'], ['sintetico', 'Planilha orçamentária'], ['analitico', 'Orçamento analítico'], ['abc-mat', 'Curva ABC de materiais'], ['abc-serv', 'Curva ABC de serviços'], ['prazo', 'Mão de obra e prazo']]) {
     await p.goto(`${U}/#/orcamento/${o.id}/relatorio`); await p.waitForSelector('.rel-tipos');
     await p.check(`[name="rel-tipo"][value="${t}"]`); await p.waitForFunction((x) => [...document.querySelectorAll('.folha h2')].some((h) => h.textContent === x), h2);
     ok(true, `Relatório ${t}: ${h2}`);
