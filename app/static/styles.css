@@ -2675,3 +2675,9 @@ tr.linha-encargo td.total { font-style: normal; }
   .cmp-item .cmp-item-un { grid-column: 2; grid-row: 1; }
 }
 .cmp-item-desc { overflow-wrap: anywhere; }
+
+/* placar do comparativo: código com largura fixa, selo da base sempre na mesma coluna */
+.pl-linha { grid-template-columns: 112px minmax(0, 1fr) minmax(70px, 30%) 62px; }
+.pl-cod { display: grid; grid-template-columns: 6ch auto; justify-items: start; }
+@media (max-width: 560px) { .pl-linha { grid-template-columns: 104px minmax(0, 1fr) 58px; } }
+.comparativo td.cod .cb-num { display: inline-block; min-width: 6ch; }

@@ -3,7 +3,7 @@
 const $ = (s, el = document) => el.querySelector(s);
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const num2 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const pct = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 });
+const pct = new Intl.NumberFormat('pt-BR', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const coef = (v) => v == null ? '—' : new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 8 }).format(v);
 const money = (v) => v == null ? '—' : num2.format(v);
 // unidade como a pessoa lê: m2 vira m², m3 vira m³
