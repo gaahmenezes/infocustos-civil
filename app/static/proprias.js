@@ -61,7 +61,8 @@ async function desenharListaProprias() {
       <input class="orc-nome" id="prop-base-nome" value="${esc(base.nome)}" maxlength="40" aria-label="Nome da base própria" data-base-id="${base.id}">
       <p class="sub">Composições com itens de qualquer base (ORSE, SINAPI, SICRO) ou próprios. O custo é recalculado com a data-base de cada base, escolhida no topo.</p></div>
       <div class="acoes"><a class="botao" href="#/importar">Importar arquivo</a><button type="button" class="botao" data-novo-insumo>Novo insumo</button><button type="button" class="botao primario" data-nova-propria>Nova composição</button>
-        ${bases.length > 1 ? menu('Mais', ['<button type="button" role="menuitem" class="perigo" data-prop-base-excluir>Excluir esta base</button>']) : ''}</div></header>
+        ${menu('Mais', ['<button type="button" role="menuitem" data-prop-base-duplicar>Duplicar esta base</button>',
+          ...(bases.length > 1 ? ['<button type="button" role="menuitem" class="perigo" data-prop-base-excluir>Excluir esta base</button>'] : [])])}</div></header>
     <div class="prop-barra">${seg}<p class="prop-datas">Preços com ${esc(gruposDeData().map((x) => `${juntar(x.bases)} de ${nomeRef(x.mes)}`).join(' · '))}</p></div>
     <section class="${PROP.aba === 'composicoes' ? '' : 'oculto'}" data-prop-painel="composicoes">${cartoes}</section>
     <section class="ficha ${PROP.aba === 'insumos' ? '' : 'oculto'}" data-prop-painel="insumos">${tabela}</section>
@@ -461,6 +462,14 @@ document.addEventListener('click', async (e) => {
     try {
       const b = await req('/api/proprias/bases', 'POST', { nome: `Base ${n}` }); lembrarBase(b.id); await recarregarBases(); await window.rotaProprias();
       const t = $('#prop-base-nome'); if (t) { t.focus(); t.select(); } avisar(`${VISTO}Base criada. Dê um nome a ela.`);
+    } catch (err) { avisar(esc(err.message)); }
+    return;
+  }
+  if (e.target.closest('[data-prop-base-duplicar]')) {
+    const b = basesProprias().find((x) => x.id === PROP.base); if (!b) return;
+    try {
+      const n = await req(`/api/proprias/bases/${b.id}/duplicar`, 'POST'); lembrarBase(n.id); await recarregarBases(); await window.rotaProprias();
+      avisar(`${VISTO}Base duplicada: "${esc(n.nome)}", com ${n.composicoes} ${n.composicoes === 1 ? 'composição' : 'composições'} e ${n.insumos} ${n.insumos === 1 ? 'insumo' : 'insumos'}. Edite à vontade, a original não muda.`);
     } catch (err) { avisar(esc(err.message)); }
     return;
   }

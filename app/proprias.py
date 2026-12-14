@@ -631,6 +631,52 @@ def renomear_base_n(base_id: int, d: NovaBase):
     return next(b for b in lista_bases() if b['id'] == base_id)
 
 
+def _nome_copia(c, nome):
+    """"Nome (cópia)", "Nome (cópia 2)"... cabendo em 40 caracteres e sem repetir o de outra base."""
+    usados = {sem_acento(r['nome']) for r in c.execute('SELECT nome FROM base_propria').fetchall()}
+    n = 1
+    while True:
+        sufixo = ' (cópia)' if n == 1 else f' (cópia {n})'
+        nome_novo = nome[:40 - len(sufixo)].rstrip() + sufixo
+        if sem_acento(nome_novo) not in usados:
+            return nome_novo
+        n += 1
+
+
+def _copiar_linha(c, tabela, linha, troca):
+    """Insere uma cópia da linha (todas as colunas menos o id), com os valores de `troca` no lugar. Devolve o id novo."""
+    d = {k: v for k, v in dict(linha).items() if k != 'id'} | troca
+    cols = list(d)
+    return c.execute(f'INSERT INTO {tabela} ({", ".join(cols)}) VALUES ({",".join("?" * len(cols))})', [d[k] for k in cols]).lastrowid
+
+
+@router.post('/proprias/bases/{base_id}/duplicar', status_code=201)
+def duplicar_base(base_id: int):
+    """Copia a base inteira (insumos, composições e itens) para uma base nova, para editar em separado. Os itens que
+    apontam para insumos e composições da própria base passam a apontar para as cópias; os de outras bases e das bases
+    oficiais ficam como estão."""
+    agora = orc_mod.agora()
+    with gravando() as c:
+        b = c.execute('SELECT * FROM base_propria WHERE id = ?', (base_id,)).fetchone()
+        if not b:
+            raise HTTPException(404, 'Base própria não encontrada.')
+        nova = c.execute('INSERT INTO base_propria (nome, descricao, criado_em) VALUES (?,?,?)',
+                         (_nome_copia(c, b['nome']), b['descricao'] or '', agora)).lastrowid
+        mapa = {}  # código antigo -> código novo (I0001 -> I0042, P0003 -> P0050)
+        for i in c.execute('SELECT * FROM insumo_proprio WHERE base_id = ? ORDER BY id', (base_id,)).fetchall():
+            mapa[cod_ins(i['id'])] = cod_ins(_copiar_linha(c, 'insumo_proprio', i, {'base_id': nova, 'criado_em': agora, 'atualizado_em': agora}))
+        comps = c.execute('SELECT * FROM composicao_propria WHERE base_id = ? ORDER BY id', (base_id,)).fetchall()
+        novas = {}
+        for cp in comps:
+            novas[cp['id']] = _copiar_linha(c, 'composicao_propria', cp, {'base_id': nova, 'criado_em': agora, 'atualizado_em': agora})
+            mapa[cod_comp(cp['id'])] = cod_comp(novas[cp['id']])
+        for velho, novo in novas.items():
+            for it in c.execute('SELECT * FROM composicao_propria_item WHERE composicao_id = ? ORDER BY ordem, id', (velho,)).fetchall():
+                cod = mapa.get(it['codigo'], it['codigo']) if it['base'] == BASE else it['codigo']
+                _copiar_linha(c, 'composicao_propria_item', it, {'composicao_id': novo, 'codigo': cod})
+    return next(x for x in lista_bases() if x['id'] == nova)
+
+
 @router.delete('/proprias/bases/{base_id}')
 def excluir_base(base_id: int):
     """Exclui a base com todas as suas composições e insumos. Recusa se algum item dela estiver num orçamento ou for usado

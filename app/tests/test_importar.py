@@ -353,3 +353,37 @@ def test_encargos_da_empresa_tiram_os_das_bases_e_aplicam_os_informados():
     assert e['sem_encargos'] == 16.0 and e['mo_sem_encargos'] == 12.0  # 26 - 8 de encargo social - 2 de complementares
     assert e['social'] == 9.6 and [x['custo'] for x in e['extras']] == [1.5, 1.2]
     assert e['custo'] == round(16.0 + 9.6 + 1.5 + 1.2, 4) and e['div']['mo'] == round(12.0 + 12.3, 4) and e['div']['mat'] == 3.0
+
+
+def test_duplicar_base_propria_copia_tudo_e_fica_independente():
+    bid = c.post('/api/proprias/bases', json={'nome': 'Base para duplicar'}).json()['id']
+    ins = c.post('/api/proprias/insumos', json={'descricao': 'Bloco X', 'unidade': 'un', 'preco': 3.0, 'base_id': bid}).json()['codigo']
+    aux = c.post('/api/proprias/composicoes', json={'descricao': 'Argamassa X', 'unidade': 'm3', 'base_id': bid}).json()['codigo']
+    c.post(f'/api/proprias/composicoes/{aux}/itens', json={'tipo': 'insumo', 'base': 'PROPRIA', 'codigo': ins, 'qtd': 10})
+    k = c.post('/api/proprias/composicoes', json={'descricao': 'Parede X', 'unidade': 'm2', 'base_id': bid}).json()['codigo']
+    c.post(f'/api/proprias/composicoes/{k}/itens', json={'tipo': 'insumo', 'base': 'PROPRIA', 'codigo': ins, 'qtd': 12.5})
+    c.post(f'/api/proprias/composicoes/{k}/itens', json={'tipo': 'servico', 'base': 'PROPRIA', 'codigo': aux, 'qtd': 0.02})
+    c.post(f'/api/proprias/composicoes/{k}/itens', json={'tipo': 'servico', 'base': 'SINAPI', 'codigo': '88316', 'qtd': 0.5})
+    original = c.get(f'/api/proprias/composicoes/{k}').json()
+
+    r = c.post(f'/api/proprias/bases/{bid}/duplicar')
+    assert r.status_code == 201, r.text
+    nova = r.json()
+    assert nova['nome'] == 'Base para duplicar (cópia)' and nova['composicoes'] == 2 and nova['insumos'] == 1
+    assert c.post(f'/api/proprias/bases/{bid}/duplicar').json()['nome'] == 'Base para duplicar (cópia 2)'
+
+    lista = c.get('/api/proprias', params={'base_id': nova['id']}).json()
+    comps = {x['descricao']: x['codigo'] for x in lista.get('composicoes', [])}
+    insumos = {x['descricao']: x['codigo'] for x in lista.get('insumos', [])}
+    assert set(comps) == {'Argamassa X', 'Parede X'} and set(insumos) == {'Bloco X'}
+    copia = c.get(f"/api/proprias/composicoes/{comps['Parede X']}").json()
+    assert copia['codigo'] != k and copia['custo_total'] == original['custo_total']
+    cods = {(i['base'], i['codigo']) for i in copia['itens']}
+    # os itens da própria base apontam para as cópias; o da SINAPI continua o mesmo
+    assert cods == {('PROPRIA', insumos['Bloco X']), ('PROPRIA', comps['Argamassa X']), ('SINAPI', '88316')}
+
+    # mexer na cópia não muda a original
+    c.patch(f"/api/proprias/insumos/{insumos['Bloco X']}", json={'preco': 30.0})
+    assert c.get(f'/api/proprias/composicoes/{k}').json()['custo_total'] == original['custo_total']
+    assert c.get(f"/api/proprias/composicoes/{comps['Parede X']}").json()['custo_total'] > original['custo_total']
+    assert c.post('/api/proprias/bases/99999/duplicar').status_code == 404
