@@ -2611,3 +2611,13 @@ tr.linha-encargo td.total { font-style: normal; }
 
 /* relatório de mão de obra e prazo: começa direto na tabela por etapa */
 .folha h3.rel-prz-primeiro { margin-top: 3mm; }
+
+/* insumos próprios: colunas fixas, para a tabela caber no cartão (o código SIENGE longo corta com reticências) */
+.prop-insumos { table-layout: fixed; }
+.prop-insumos .c-cod { width: 170px; } .prop-insumos .c-un { width: 56px; } .prop-insumos .c-tipo { width: 190px; }
+.prop-insumos .c-preco { width: 100px; } .prop-insumos .c-fonte { width: 210px; } .prop-insumos .c-acoes { width: 84px; }
+.prop-insumos td { overflow-wrap: anywhere; vertical-align: top; }
+.prop-insumos td.num, .prop-insumos td.ctrl { vertical-align: top; }
+.prop-insumos .cod .codigo-base, .prop-insumos .cod a { white-space: nowrap; }
+.prop-insumos .prop-orig { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+@media (max-width: 900px) { .prop-insumos { table-layout: auto; } .prop-insumos .c-cod, .prop-insumos .c-tipo, .prop-insumos .c-fonte { width: auto; } }

@@ -49,7 +49,7 @@ async function desenharListaProprias() {
   const cartoes = composicoes.length ? `${barraLista('composicoes', '')}<ul class="lista prop-lista" data-prop-lista="composicoes"></ul>`
     : vazio('folha', 'Nenhuma composição própria ainda', 'Monte uma do zero ou abra uma composição da ORSE, da SINAPI ou do SICRO e use "Criar composição própria a partir desta".',
       '<button type="button" class="botao primario" data-nova-propria>Nova composição</button>');
-  const tabela = insumos.length ? `${barraLista('insumos', '')}<div class="tabela-rola"><table class="planilha prop-insumos"><thead><tr><th>Código</th><th>Descrição</th><th>Un.</th><th>Tipo e grupo</th>
+  const tabela = insumos.length ? `${barraLista('insumos', '')}<div class="tabela-rola"><table class="planilha prop-insumos"><colgroup><col class="c-cod"><col><col class="c-un"><col class="c-tipo"><col class="c-preco"><col class="c-fonte"><col class="c-acoes"></colgroup><thead><tr><th>Código</th><th>Descrição</th><th>Un.</th><th>Tipo e grupo</th>
       <th class="num">Preço</th><th>Data e fonte</th><th class="ctrl"><span class="sr">Ações</span></th></tr></thead><tbody data-prop-lista="insumos"></tbody></table></div>`
     : vazio('folha', 'Nenhum insumo próprio ainda', 'Cadastre materiais, mão de obra ou equipamentos com o preço da sua cotação.',
       '<button type="button" class="botao primario" data-novo-insumo>Novo insumo</button>');
@@ -109,7 +109,7 @@ function desenharListaProp(qual) {
         <span class="res-div">${div}</span></a></li>`; }).join('') + (mais ? `<li class="mais-li">${mais}</li>` : '')
       : `<li class="nada"><b>Nenhuma composição com "${esc(PROP.q[qual])}".</b> Tente menos palavras ou o código.</li>`;
   } else {
-    alvo.innerHTML = vis.length ? vis.map((i) => `<tr><td class="cod">${codLink('insumo', 'PROPRIA', i.codigo)}${i.codigo_origem ? `<span class="prop-orig">SIENGE ${esc(i.codigo_origem)}</span>` : ''}</td><td class="desc">${realce(i.descricao)}</td><td>${unid(i.unidade)}</td>
+    alvo.innerHTML = vis.length ? vis.map((i) => `<tr><td class="cod">${codLink('insumo', 'PROPRIA', i.codigo)}${i.codigo_origem ? `<span class="prop-orig" title="Código no SIENGE: ${esc(i.codigo_origem)}">SIENGE ${esc(i.codigo_origem)}</span>` : ''}</td><td class="desc">${realce(i.descricao)}</td><td>${unid(i.unidade)}</td>
         <td>${esc(TIPO_INSUMO[i.tipo] || i.tipo)}${i.grupo ? `<span class="prop-grupo">${esc(i.grupo)}</span>` : ''}</td><td class="num">${i.preco == null ? '<span class="sem-preco">sem preço</span>' : money(i.preco)}</td>
         <td class="prop-fonte">${esc([dataBr(i.data_preco), i.fonte].filter(Boolean).join(' · ')) || '—'}</td>
         <td class="ctrl"><button type="button" class="mini" data-editar-insumo="${esc(i.codigo)}" aria-label="Editar ${esc(i.codigo)}">✎</button>
