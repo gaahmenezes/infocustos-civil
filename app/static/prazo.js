@@ -260,15 +260,7 @@ window.folhaPrazo = async function (emp, o) {
   return `<section class="folha">${cabecalhoFolha(emp, o)}
     <h2>Mão de obra e prazo</h2>
     <p class="rel-nota">Jornada de ${qtdFmt.format(cfg.jornada)} h por dia, produtividade de ${qtdFmt.format(cfg.prod)}% da base${cfg.modo === 'prazo' && Number(cfg.alvo) > 0 ? `, equipe calculada para ${qtdFmt.format(Number(cfg.alvo))} dias úteis` : ''}. Horas tiradas das composições, sem os encargos complementares. O prazo de cada serviço sai só das horas do profissional dele, sem somar servente nem ajudante; serviço sem profissional, pelo servente. Etapas em sequência, na ordem do orçamento${calc.paralelas.size ? ', a não ser as marcadas para correr junto com a anterior' : ''}.</p>
-    <div class="rel-prz-resumo"><div><span>Horas de quem define o prazo</span><b>${horasFmt.format(dados.horas_total)} h</b></div>
-      <div><span>Prazo estimado</span><b>${diasFmt.format(calc.total)} dias úteis</b></div>
-      <div><span>Equipe</span><b>${Object.values(calc.equipe).reduce((s, n) => s + n, 0)} pessoas</b></div></div>
-    <h3>Profissionais</h3>
-    <table class="rel-tabela"><thead><tr><th>Profissional</th><th class="num">Horas</th><th class="num">Equipe</th><th class="num">Dias úteis</th></tr></thead>
-      <tbody>${dados.profissionais.map((p) => `<tr><td>${esc(p.nome)}</td><td class="num">${horasFmt.format(p.horas)}</td><td class="num">${calc.equipe[p.chave]}</td><td class="num">${diasFmt.format(p.horas / (calc.equipe[p.chave] * calc.cap))}</td></tr>`).join('')}</tbody></table>
-    ${dados.acompanham && dados.acompanham.length ? `<p class="rel-nota">Acompanham, sem entrar na conta do prazo nem da equipe: ${dados.acompanham.map((p) => `${esc(p.nome)} ${horasFmt.format(p.horas_todas)} h`).join(' · ')}.</p>` : ''}
-    ${dados.mensais.length ? `<p class="rel-nota">Acompanhamento, fora da conta do prazo: ${dados.mensais.map((p) => `${esc(p.nome)} ${num2.format(p.meses)} ${p.meses >= 2 ? 'meses' : 'mês'}`).join(' · ')}.</p>` : ''}
-    <h3>Prazo por etapa e horas por serviço</h3>
+    <h3 class="rel-prz-primeiro">Prazo por etapa e horas por serviço</h3>
     <table class="rel-tabela rel-niveis"><thead><tr><th>Item</th><th>Etapa e serviço</th><th class="num">Horas de quem define</th><th class="num">Horas por unidade</th><th>Quem define o prazo</th></tr></thead>
       <tbody>${dados.etapas.map((e) => { const [d, quem] = calc.res.get(e.id); const h = przSoma(e.horas_prazo || e.horas);
         return `<tr class="rel-etapa rel-n${e.nivel}"><td class="n">${e.numero}</td><td class="rel-tit">${esc(e.titulo)}</td><td class="num">${h ? horasFmt.format(h) : '—'}</td><td class="num">—</td><td>${quem ? esc(nomes[quem] || '') : ''}</td></tr>

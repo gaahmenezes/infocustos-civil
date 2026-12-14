@@ -2607,3 +2607,6 @@ tr.linha-encargo td.total { font-style: normal; }
 .rel-tabela.rel-mo th, .rel-tabela.rel-mo th.num, .rel-tabela.rel-mo th.rel-peso { white-space: normal; overflow-wrap: break-word; line-height: 1.25; }
 .rel-tabela.rel-mo .rel-cod span { display: block; margin-left: 0; white-space: nowrap; }
 .rel-tabela.rel-mo tfoot td, .rel-tabela.rel-mo .rel-geral td { font-size: 9pt; white-space: nowrap; }
+
+/* relatório de mão de obra e prazo: começa direto na tabela por etapa */
+.folha h3.rel-prz-primeiro { margin-top: 3mm; }
