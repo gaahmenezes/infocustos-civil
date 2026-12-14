@@ -2640,3 +2640,5 @@ tr.linha-encargo td.total { font-style: normal; }
   border: 1px solid color-mix(in srgb, var(--aviso, #b7791f) 45%, transparent); border-radius: 8px;
   background: color-mix(in srgb, var(--aviso, #b7791f) 10%, transparent); font-size: .92rem; }
 .orc-defasado[hidden] { display: none; }
+.prop-base-enc { margin: 6px 0 0; font-size: .9rem; color: var(--texto-2, inherit); }
+#prop-base-enc label { display: flex; flex-direction: column; gap: 4px; max-width: 560px; margin: 8px 0; }

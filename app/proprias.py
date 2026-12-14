@@ -177,8 +177,17 @@ def gravando():
         with orc() as c:
             yield c
             numerar(c)  # itens novos ganham o número na mesma gravação (sem precisar de outra conexão depois)
+            seguir_encargos_da_base(c)  # composições novas de uma base ligada a encargos já entram ligadas
     finally:
         invalidar()
+
+
+def seguir_encargos_da_base(c):
+    """Composições de uma base própria ligada a uma base de encargos usam os encargos dela (o tipo, horista ou mensalista, é de cada uma)."""
+    for b in c.execute('SELECT id, encargo_base_id FROM base_propria WHERE encargo_base_id IS NOT NULL').fetchall():
+        c.execute("""UPDATE composicao_propria SET encargos_modo = 'empresa', encargo_base_id = ?
+            WHERE base_id = ? AND (encargos_modo IS NULL OR encargos_modo != 'empresa' OR encargo_base_id IS NULL OR encargo_base_id != ?)""",
+                  (b['encargo_base_id'], b['id'], b['encargo_base_id']))
 
 
 def calculo_guardado(refs: dict):
@@ -664,8 +673,10 @@ def lista_bases():
         n_comp[x.get('base_id') or 1] = n_comp.get(x.get('base_id') or 1, 0) + 1
     for x in a['insumos'].values():
         n_ins[x.get('base_id') or 1] = n_ins.get(x.get('base_id') or 1, 0) + 1
+    enc = a['encargos']
     return [{'id': b['id'], 'nome': b['nome'], 'descricao': b.get('descricao') or '', 'composicoes': n_comp.get(b['id'], 0),
-             'insumos': n_ins.get(b['id'], 0)} for b in a['bases'].values()]
+             'insumos': n_ins.get(b['id'], 0), 'encargo_base_id': b.get('encargo_base_id'),
+             'encargo_base_nome': (enc.get(b.get('encargo_base_id')) or {}).get('nome')} for b in a['bases'].values()]
 
 
 @router.get('/proprias/codigos')
@@ -700,6 +711,57 @@ def renomear_base_n(base_id: int, d: NovaBase):
     return next(b for b in lista_bases() if b['id'] == base_id)
 
 
+class EncargosDaBase(BaseModel):
+    encargo_base_id: int = Field(ge=0)  # 0 = desligar (cada composição volta aos encargos como vêm nas bases)
+    simular: bool = False
+
+
+@router.post('/proprias/bases/{base_id}/encargos')
+def encargos_da_base(base_id: int, d: EncargosDaBase):
+    """Liga todas as composições de uma base própria a uma base de encargos da empresa (ou desliga).
+    Com simular, devolve o custo de cada composição antes e depois, sem gravar."""
+    a = acervo()
+    if base_id not in a['bases']:
+        raise HTTPException(404, 'Essa base própria não existe.')
+    alvo = d.encargo_base_id or None
+    if alvo and alvo not in a['encargos']:
+        raise HTTPException(404, 'Essa base de encargos não existe.')
+
+    def mudar(cp):
+        if (cp.get('base_id') or 1) != base_id:
+            return cp
+        if alvo:
+            return dict(cp, encargos_modo='empresa', encargo_base_id=alvo)
+        return dict(cp, encargos_modo='base', encargo_base_id=None) if cp.get('encargo_base_id') == (a['bases'][base_id].get('encargo_base_id')) else cp
+
+    refs = _refs_do_mes(None)
+    antes = Calculo(None, dict(refs), a)
+    depois = Calculo(None, dict(refs), dict(a, comps={k: mudar(v) for k, v in a['comps'].items()}, calcs={}))
+    linhas = []
+    for cid, cp in sorted(a['comps'].items()):
+        if (cp.get('base_id') or 1) != base_id:
+            continue
+        cod = cod_comp(cid)
+        x, y = antes.composicao(cod)['custo_total'] or 0.0, depois.composicao(cod)['custo_total'] or 0.0
+        if abs(x - y) >= 0.005:
+            linhas.append({'codigo': cod, 'codigo_exib': exib_comp(cp), 'descricao': cp['descricao'], 'unidade': cp['unidade'],
+                           'antes': round(x, 2), 'depois': round(y, 2)})
+    linhas.sort(key=lambda l: -abs(l['depois'] - l['antes']))
+    total = sum(1 for cp in a['comps'].values() if (cp.get('base_id') or 1) == base_id)
+    res = {'composicoes': total, 'mudam': linhas, 'encargo_base_id': alvo,
+           'encargo_base_nome': (a['encargos'].get(alvo) or {}).get('nome')}
+    if d.simular:
+        return res
+    with gravando() as c:
+        c.execute('UPDATE base_propria SET encargo_base_id = ? WHERE id = ?', (alvo, base_id))
+        if not alvo:  # desligar: as que seguiam a base voltam aos encargos das bases oficiais
+            ant = a['bases'][base_id].get('encargo_base_id')
+            if ant:
+                c.execute("UPDATE composicao_propria SET encargos_modo = 'base', encargo_base_id = NULL WHERE base_id = ? AND encargo_base_id = ?",
+                          (base_id, ant))
+    return res
+
+
 def _nome_copia(c, nome):
     """"Nome (cópia)", "Nome (cópia 2)"... cabendo em 40 caracteres e sem repetir o de outra base."""
     usados = {sem_acento(r['nome']) for r in c.execute('SELECT nome FROM base_propria').fetchall()}
@@ -731,6 +793,7 @@ def duplicar_base(base_id: int):
             raise HTTPException(404, 'Base própria não encontrada.')
         nova = c.execute('INSERT INTO base_propria (nome, descricao, criado_em) VALUES (?,?,?)',
                          (_nome_copia(c, b['nome']), b['descricao'] or '', agora)).lastrowid
+        c.execute('UPDATE base_propria SET encargo_base_id = ? WHERE id = ?', (dict(b).get('encargo_base_id'), nova))
         mapa = {}  # código antigo -> código novo (I0001 -> I0042, P0003 -> P0050)
         for i in c.execute('SELECT * FROM insumo_proprio WHERE base_id = ? ORDER BY id', (base_id,)).fetchall():
             mapa[cod_ins(i['id'])] = cod_ins(_copiar_linha(c, 'insumo_proprio', i, {'base_id': nova, 'criado_em': agora, 'atualizado_em': agora}))
