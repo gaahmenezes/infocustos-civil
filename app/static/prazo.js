@@ -259,18 +259,14 @@ window.folhaPrazo = async function (emp, o) {
   const itensDe = new Map(); for (const i of dados.itens) { if (!itensDe.has(i.etapa_id)) itensDe.set(i.etapa_id, []); itensDe.get(i.etapa_id).push(i); }
   return `<section class="folha">${cabecalhoFolha(emp, o)}
     <h2>Mão de obra e prazo</h2>
-    <p class="rel-nota">Jornada de ${qtdFmt.format(cfg.jornada)} h por dia, produtividade de ${qtdFmt.format(cfg.prod)}% da base${cfg.modo === 'prazo' && Number(cfg.alvo) > 0 ? `, equipe calculada para ${qtdFmt.format(Number(cfg.alvo))} dias úteis` : ''}. Horas tiradas das composições, sem os encargos complementares. O prazo de cada serviço sai só das horas do profissional dele, sem somar servente nem ajudante; serviço sem profissional, pelo servente. Etapas em sequência, na ordem do orçamento${calc.paralelas.size ? ', a não ser as marcadas para correr junto com a anterior' : ''}.</p>
-    <h3 class="rel-prz-primeiro">Prazo por etapa e horas por serviço</h3>
+    <p class="rel-nota">Horas tiradas das composições, sem os encargos complementares, com produtividade de ${qtdFmt.format(cfg.prod)}% da base. As horas de cada serviço são só as do profissional dele (pedreiro, pintor, eletricista...), sem somar servente nem ajudante; serviço sem profissional, pelo servente.</p>
+    <h3 class="rel-prz-primeiro">Horas por etapa e por serviço</h3>
     <table class="rel-tabela rel-niveis"><thead><tr><th>Item</th><th>Etapa e serviço</th><th class="num">Horas de quem define</th><th class="num">Horas por unidade</th><th>Quem define o prazo</th></tr></thead>
       <tbody>${dados.etapas.map((e) => { const [d, quem] = calc.res.get(e.id); const h = przSoma(e.horas_prazo || e.horas);
         return `<tr class="rel-etapa rel-n${e.nivel}"><td class="n">${e.numero}</td><td class="rel-tit">${esc(e.titulo)}</td><td class="num">${h ? horasFmt.format(h) : '—'}</td><td class="num">—</td><td>${quem ? esc(nomes[quem] || '') : ''}</td></tr>
         ${(itensDe.get(e.id) || []).map((i) => `<tr><td class="n">${i.numero}</td><td>${esc(i.descricao)}<span class="rel-prz-chips">${i.sem_dados ? 'Sem composição: não entra na conta.' : i.principal ? przQuem(i, nomes, 4) : ''}</span></td>
           <td class="num">${i.principal ? horasFmt.format(przSoma(i.horas_prazo)) : '—'}</td><td class="num">${przHu(i, cfg)}</td><td>${i.principal ? esc(nomes[i.principal] || '') : ''}</td></tr>`).join('')}`; }).join('')}</tbody>
-      <tfoot><tr><td></td><td>Prazo estimado da obra: ${diasFmt.format(calc.total)} dias úteis${cfg.inicio ? ` (${dataCurta(przData(cfg.inicio, 0))} a ${dataCurta(przFimData(cfg.inicio, 0, calc.total))})` : ''}</td><td class="num">${horasFmt.format(dados.etapas.filter((e) => !e.pai_id).reduce((t, e) => t + przSoma(e.horas_prazo || {}), 0))}</td><td></td><td></td></tr></tfoot></table>
-    <h3>Cronograma</h3>
-    ${przGantt(dados, calc, cfg, false)}
-    <h3>Histograma de mão de obra</h3>
-    ${przHistograma(dados, calc, 640)}
+      <tfoot><tr><td></td><td>Total</td><td class="num">${horasFmt.format(dados.etapas.filter((e) => !e.pai_id).reduce((t, e) => t + przSoma(e.horas_prazo || {}), 0))}</td><td></td><td></td></tr></tfoot></table>
     <p class="rel-nota">O coeficiente das bases é a produtividade média de referência, não a da equipe da obra.</p>
     ${rodapeFolha(o)}</section>`;
 };
