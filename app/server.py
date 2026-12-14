@@ -367,7 +367,7 @@ def api_busca(q: str = '', base: str = 'todas', tipo: str = 'todos', limite: int
             rows = c.execute(f'''SELECT i.*, NULL AS trecho FROM item_busca i WHERE {w}
                 ORDER BY (ltrim(i.codigo,'0') = ltrim(?,'0')) DESC, i.tipo DESC, i.codigo LIMIT ?''',
                 args + [q, q, q + '%', q, limite]).fetchall()
-            total = len(rows)
+            total = c.execute(f'SELECT COUNT(*) FROM item_busca i WHERE {w}', args + [q, q, q + '%']).fetchone()[0]  # todos, não só os da página
         elif q:
             fts = montar_fts(q)
             if not fts:

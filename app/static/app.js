@@ -596,6 +596,7 @@ function desenharLista(r) {
   const lista = $('#lista');
   const t = r.total;
   const filtro = nomeFiltro(estado);
+  $('#exportar-busca').hidden = t === 0;  // nada para exportar
   $('#contagem').innerHTML = t === 0 ? '' : `<b>${t.toLocaleString('pt-BR')}</b> ${t === 1 ? 'resultado' : 'resultados'}${filtro ? ` em ${esc(filtro)}` : ''}${t > r.itens.length ? ` · mostrando ${r.itens.length}` : ''}`;
   if (!t) {
     const outros = (r.grade || []).reduce((s, x) => s + x.n, 0);

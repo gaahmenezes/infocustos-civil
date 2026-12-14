@@ -45,12 +45,12 @@ async function desenharBaseEncargos(id, dados) {
     const q = b[tipo], grupos = [...new Set(q.linhas.map((l) => l.grupo))];
     const linhas = q.linhas.map((l, k) => l.item === l.grupo
       ? `<tr class="enc-grupo" data-enc-linha="${k}"><td class="cod">${esc(l.grupo)}</td>
-          <td><input class="enc-in" data-enc-k="${tipo}:${k}" data-enc-c="descricao" value="${esc(l.descricao)}" maxlength="300" aria-label="Nome do grupo ${esc(l.grupo)}"></td>
+          <td><textarea class="enc-in enc-desc" rows="1" data-enc-k="${tipo}:${k}" data-enc-c="descricao" maxlength="300" aria-label="Nome do grupo ${esc(l.grupo)}">${esc(l.descricao)}</textarea></td>
           <td class="num"><b>${num2.format(l.valor)}%</b></td>
           <td class="ctrl"><button type="button" class="mini" data-enc-mais="${tipo}:${esc(l.grupo)}" aria-label="Novo item no grupo ${esc(l.grupo)}" title="Novo item no grupo">+</button>
             <button type="button" class="mini" data-enc-tirar="${tipo}:${k}" aria-label="Tirar o grupo ${esc(l.grupo)} e os itens dele">✕</button></td></tr>`
       : `<tr data-enc-linha="${k}"><td class="cod"><input class="enc-in enc-cod" data-enc-k="${tipo}:${k}" data-enc-c="item" value="${esc(l.item)}" maxlength="20" aria-label="Código do item"></td>
-          <td><input class="enc-in" data-enc-k="${tipo}:${k}" data-enc-c="descricao" value="${esc(l.descricao)}" maxlength="300" placeholder="Descrição" aria-label="Descrição do item ${esc(l.item)}"></td>
+          <td><textarea class="enc-in enc-desc" rows="1" data-enc-k="${tipo}:${k}" data-enc-c="descricao" maxlength="300" placeholder="Descrição" aria-label="Descrição do item ${esc(l.item)}">${esc(l.descricao)}</textarea></td>
           <td class="num"><span class="enc-pct"><input class="enc-in qtd" inputmode="decimal" data-enc-k="${tipo}:${k}" data-enc-c="valor" value="${num2.format(l.valor)}" aria-label="Percentual do item ${esc(l.item)}">%</span></td>
           <td class="ctrl"><button type="button" class="mini" data-enc-tirar="${tipo}:${k}" aria-label="Tirar o item ${esc(l.item)}">✕</button></td></tr>`).join('');
     return `<section class="ficha enc enc-editavel" data-enc-tipo="${tipo}">

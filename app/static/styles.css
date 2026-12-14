@@ -2642,3 +2642,36 @@ tr.linha-encargo td.total { font-style: normal; }
 .orc-defasado[hidden] { display: none; }
 .prop-base-enc { margin: 6px 0 0; font-size: .9rem; color: var(--texto-2, inherit); }
 #prop-base-enc label { display: flex; flex-direction: column; gap: 4px; max-width: 560px; margin: 8px 0; }
+
+/* polimento: entre o celular e a tela larga, a planilha do orçamento cabe na largura (código em cima do selo da base) */
+@media (min-width: 761px) and (max-width: 1199px) {
+  .planilha-orc td.cod .cb-p { flex-direction: column; align-items: flex-start; gap: 3px; }
+  .planilha-orc td.cod .cb-base { max-width: 104px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+  .planilha-orc .qtd { width: 84px; }
+  .planilha-orc .n { width: 60px; }
+  .planilha.planilha-orc td.desc { min-width: 150px; }
+  .planilha.planilha-orc { display: block; overflow-x: auto; }  /* se ainda não couber, rola dentro do cartão, sem empurrar a página */
+}
+
+/* polimento: no celular, o seletor de bases no topo não cobre a marca */
+@media (max-width: 440px) { .marca-nome b { display: none; } }
+@media (max-width: 345px) { .marca-nome { display: none; } }
+#exportar-busca[hidden] { display: none; }
+
+/* polimento: a descrição dos encargos da empresa quebra linha em vez de ser cortada */
+.enc-in.enc-desc { display: block; resize: none; field-sizing: content; min-height: 34px; line-height: 1.35; white-space: pre-wrap; overflow: hidden; }
+
+/* polimento: nome longo do orçamento termina em reticências; no celular, os dados do orçamento quebram linha sem "·" sobrando no começo */
+.orc-nome:not(:focus) { text-overflow: ellipsis; }
+@media (max-width: 760px) {
+  .orc-dados { column-gap: 14px; }
+  .orc-dados span:not(:first-child)::before { content: none; }
+}
+
+/* polimento: no celular, o comparar põe a descrição embaixo do código, com a largura toda da coluna */
+@media (max-width: 760px) {
+  .cmp-item { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; }
+  .cmp-item .cmp-item-desc { grid-column: 1 / -1; grid-row: 2; overflow-wrap: anywhere; }
+  .cmp-item .cmp-item-un { grid-column: 2; grid-row: 1; }
+}
+.cmp-item-desc { overflow-wrap: anywhere; }
