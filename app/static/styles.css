@@ -2592,3 +2592,18 @@ tr.linha-encargo td.total { font-style: normal; }
 .enc-editavel .enc-in.qtd:focus, .enc-editavel .enc-in.qtd:hover { padding-right: 4px; }
 .enc-editavel .mini { width: 24px; height: 24px; }
 .enc-acoes { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; }
+
+/* relatório de mão de obra por etapa: colunas com largura fixa, para caber na folha mesmo com valores na casa dos milhões */
+.rel-mo { table-layout: fixed; width: 100%; font-size: 8.5pt; }
+.rel-mo th { white-space: normal; vertical-align: bottom; font-size: 7pt; }
+.rel-mo td, .rel-mo th { padding-left: 1.5mm; padding-right: 1.5mm; }
+.rel-mo td.num { white-space: nowrap; }
+.rel-mo .rel-tit, .rel-mo td:nth-child(2) { overflow-wrap: anywhere; }
+.rel-mo.rel-mo-sint td.rel-peso, .rel-mo.rel-mo-sint th.rel-peso { width: auto; white-space: nowrap; text-align: right; }
+.rel-mo.rel-mo-sint .rel-peso .peso { width: 12mm; margin-right: 1.5mm; }
+.rel-mo .rel-mo-mista { white-space: normal; font-size: 7pt; }
+.rel-mo .rel-cod { white-space: normal; }
+
+.rel-tabela.rel-mo th, .rel-tabela.rel-mo th.num, .rel-tabela.rel-mo th.rel-peso { white-space: normal; overflow-wrap: break-word; line-height: 1.25; }
+.rel-tabela.rel-mo .rel-cod span { display: block; margin-left: 0; white-space: nowrap; }
+.rel-tabela.rel-mo tfoot td, .rel-tabela.rel-mo .rel-geral td { font-size: 9pt; white-space: nowrap; }

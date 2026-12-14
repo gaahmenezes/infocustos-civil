@@ -158,7 +158,9 @@ function folhaMaoDeObraValor(emp, o, analitico) {
     <h2>Mão de obra por etapa${analitico ? ' — analítico' : ''}</h2>
     <div class="rel-prz-resumo"><div><span>Mão de obra</span><b>${brl.format(m.geral)}</b></div><div><span>Custo direto</span><b>${brl.format(o.custo_total)}</b></div>
       <div><span>Participação da mão de obra</span><b>${o.custo_total ? pct1.format(m.geral / o.custo_total) : '—'}</b></div></div>
-    <table class="rel-tabela rel-niveis${analitico ? ' rel-planilha' : ' rel-resumo'}"><thead>${cab}</thead><tbody>${corpo}</tbody><tfoot>${pe}</tfoot></table>
+    <table class="rel-tabela rel-niveis rel-mo${analitico ? ' rel-planilha rel-mo-an' : ' rel-resumo rel-mo-sint'}">${analitico
+      ? '<colgroup><col style="width:8%"><col style="width:11%"><col><col style="width:5%"><col style="width:10%"><col style="width:10%"><col style="width:15%"><col style="width:8%"></colgroup>'
+      : '<colgroup><col style="width:7%"><col><col style="width:15%"><col style="width:15%"><col style="width:15%"><col style="width:17%"></colgroup>'}<thead>${cab}</thead><tbody>${corpo}</tbody><tfoot>${pe}</tfoot></table>
     <p class="rel-nota">${nota}</p>
     ${rodapeFolha(o)}</section>`;
 }
