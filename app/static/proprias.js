@@ -103,7 +103,7 @@ function desenharListaProp(qual) {
     let out = '', dentro = false; [...t].forEach((ch, k) => { if (marcas[k] !== dentro) { out += marcas[k] ? '<mark>' : '</mark>'; dentro = marcas[k]; } out += esc(ch); }); return out + (dentro ? '</mark>' : ''); };
   if (qual === 'composicoes') {
     alvo.innerHTML = vis.length ? vis.map((c) => {
-      const meta = [c.grupo || 'Sem grupo', c.tipo_preco === 'informado' ? 'preço informado' : '', origemReal(c) ? `SIENGE ${origemReal(c)}` : '', c.origem_codigo ? `a partir de ${c.origem_codigo}/${c.origem_base}` : '',
+      const meta = [c.grupo || 'Sem grupo', c.tipo_preco === 'informado' ? 'preço informado' : '', c.origem_codigo ? `a partir de ${c.origem_codigo}/${c.origem_base}` : '',
         `${c.qtd_itens} ${c.qtd_itens === 1 ? 'item' : 'itens'}`].filter(Boolean);
       const div = c.divisao ? barraDivisao(c.divisao) : '';
       return `<li><a class="res prop-res prop-cartao" href="#/propria/${esc(c.codigo)}">
@@ -114,7 +114,7 @@ function desenharListaProp(qual) {
         <span class="res-div">${div}</span></a></li>`; }).join('') + (mais ? `<li class="mais-li">${mais}</li>` : '')
       : `<li class="nada"><b>Nenhuma composição com "${esc(PROP.q[qual])}".</b> Tente menos palavras ou o código.</li>`;
   } else {
-    alvo.innerHTML = vis.length ? vis.map((i) => `<tr><td class="cod">${codLink('insumo', 'PROPRIA', i.codigo)}${origemReal(i) ? `<span class="prop-orig" title="Código no SIENGE: ${esc(origemReal(i))}">SIENGE ${esc(origemReal(i))}</span>` : ''}</td><td class="desc">${realce(i.descricao)}</td><td>${unid(i.unidade)}</td>
+    alvo.innerHTML = vis.length ? vis.map((i) => `<tr><td class="cod">${codLink('insumo', 'PROPRIA', i.codigo)}</td><td class="desc">${realce(i.descricao)}</td><td>${unid(i.unidade)}</td>
         <td>${esc(TIPO_INSUMO[i.tipo] || i.tipo)}${i.grupo ? `<span class="prop-grupo">${esc(i.grupo)}</span>` : ''}</td><td class="num">${i.preco == null ? '<span class="sem-preco">sem preço</span>' : money(i.preco)}</td>
         <td class="prop-fonte">${esc([dataBr(i.data_preco), i.fonte].filter(Boolean).join(' · ')) || '—'}</td>
         <td class="ctrl"><button type="button" class="mini" data-editar-insumo="${esc(i.codigo)}" aria-label="Editar ${esc(i.codigo)}">✎</button>

@@ -249,3 +249,18 @@ def test_tres_niveis_celula_etapa_subetapa(orc):
     c.delete(f"/api/orcamentos/{d['id']}")
     wb = load_workbook(io.BytesIO(c.get(f'/api/orcamentos/{oid}/exportar.xlsx').content))
     assert any(str(x.value or '').startswith('=') and 'I' in str(x.value) for x in wb.active['I'])
+
+
+def test_detalhe_do_sienge_entra_na_descricao_quando_falta():
+    import proprias
+    with proprias.gravando() as g:
+        g.execute("INSERT INTO insumo_proprio (descricao, unidade, tipo, preco, codigo_origem) VALUES (?, ?, ?, ?, ?)",
+                  ('Cimento', 'kg', 'MATERIAL', 0.74, '924#cpiif40'))
+        g.execute("INSERT INTO insumo_proprio (descricao, unidade, tipo, preco, codigo_origem) VALUES (?, ?, ?, ?, ?)",
+                  ('Cimento / Detalhe: CP-V ARI', 'kg', 'MATERIAL', 0.80, '924#cpvari'))
+    with proprias.orc() as l:
+        d = {r['codigo_origem']: r['descricao'] for r in l.execute("SELECT codigo_origem, descricao FROM insumo_proprio WHERE codigo_origem LIKE '924#%'")}
+    assert d['924#cpiif40'] == 'Cimento / Detalhe: CPIIF40'      # faltava: transcrito
+    assert d['924#cpvari'] == 'Cimento / Detalhe: CP-V ARI'      # já tinha: não muda
+    with proprias.gravando() as g:
+        g.execute("DELETE FROM insumo_proprio WHERE codigo_origem LIKE '924#%'")

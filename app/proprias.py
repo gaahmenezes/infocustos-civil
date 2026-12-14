@@ -96,6 +96,22 @@ def numerar(c):
             c.execute(f'UPDATE {tabela} SET numero = ? WHERE id = ?', (x['numero'], x['id']))
 
 
+def _chave(t):
+    t = unicodedata.normalize('NFKD', str(t or '')).encode('ascii', 'ignore').decode().lower()
+    return re.sub(r'[^a-z0-9]+', '', t)
+
+
+def transcrever_detalhes(c):
+    """Insumo do SIENGE com variação (código#detalhe): o detalhe tem de estar na descrição, já que a tela não mostra
+    mais a referência do SIENGE. Quando falta, entra no fim como " / Detalhe: ...". Uma vez feito, a consulta não acha mais nada."""
+    linhas = c.execute("SELECT id, descricao, codigo_origem FROM insumo_proprio WHERE codigo_origem LIKE '%#%'").fetchall()
+    for r in linhas:
+        det = str(r['codigo_origem']).split('#', 1)[1].strip()
+        if not det or _chave(det) in _chave(r['descricao']):
+            continue
+        c.execute('UPDATE insumo_proprio SET descricao = ? WHERE id = ?', (f"{r['descricao']} / Detalhe: {det.upper()}"[:400], r['id']))
+
+
 def exib_comp(cp):
     return f"P{cp['numero']:04d}" if cp.get('numero') else cod_comp(cp['id'])
 
@@ -131,6 +147,7 @@ def acervo():
                 try:
                     with orc() as c:
                         numerar(c)
+                        transcrever_detalhes(c)
                 except Exception:  # noqa: BLE001  (banco ocupado: numera na próxima leitura; a tela mostra o código interno)
                     pass
                 with orc() as c:
@@ -176,6 +193,7 @@ def gravando():
     try:
         with orc() as c:
             yield c
+            transcrever_detalhes(c)
             numerar(c)  # itens novos ganham o número na mesma gravação (sem precisar de outra conexão depois)
             seguir_encargos_da_base(c)  # composições novas de uma base ligada a encargos já entram ligadas
     finally:
