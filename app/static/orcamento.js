@@ -254,6 +254,7 @@ async function abrirOrcamento(id, dados) {
     </div>
     <div class="orc-fixa" aria-hidden="true"><div class="orc-fixa-barra"><b>${esc(o.nome)}</b>
       <span>Custo direto ${brl.format(o.custo_total)}</span><span>BDI ${brl.format(o.valor_bdi)}</span><strong>${brl.format(o.total)}</strong></div></div>
+    <div class="orc-defasado" id="orc-defasado" role="status" hidden></div>
     <div class="mudar-mes" id="orc-mudar-mes" hidden></div>
     <div class="orc-opcoes">
     <div class="orc-compl${o.sem_complementares ? ' ligado' : ''}" id="orc-compl"${o.complementares > 0 || o.sem_complementares ? '' : ' hidden'}>
@@ -279,6 +280,7 @@ async function abrirOrcamento(id, dados) {
   desenharTotais(o);
   window.desenharPainel(o);
   ligarCabecalho(o);
+  if (!dados) avisarDefasados(o);  // só ao abrir: as edições da planilha não mudam o cadastro
   ligarMudarMes(o);
   if (ORC.aba === 'planilha') desenharPlanilha(o);
   else if (ORC.aba === 'mapa') window.desenharMapa(o);
@@ -966,6 +968,21 @@ function ligarMudarMes(o) {
 // ---------- atualizar preços sem mudar a data-base ----------
 // Os itens guardam o custo do momento em que foram lançados. Depois de editar encargos, composições ou insumos próprios,
 // este botão recalcula com os preços de agora (no mesmo mês) e mostra, antes de gravar, o que muda.
+// aviso no topo quando algum item está com custo diferente do cadastro de agora (encargos, composições ou insumos próprios editados)
+async function avisarDefasados(o) {
+  const caixa = $('#orc-defasado'); if (!caixa) return;
+  let r;
+  try { r = await req(`/api/orcamentos/${o.id}/atualizacao?referencia=${encodeURIComponent(o.referencia)}`); } catch { return; }
+  if (!ORC.atual || ORC.atual.id !== o.id || !document.body.contains(caixa)) return;
+  const n = r.itens.filter((x) => Math.abs(x.custo_unit_depois - x.custo_unit_antes) >= 0.005).length;
+  if (!n) { caixa.hidden = true; return; }
+  const dif = r.total_depois - r.total_antes;
+  caixa.innerHTML = `<span><b>${n} ${n === 1 ? 'item está' : 'itens estão'} com preço desatualizado.</b> Com os preços de agora, o total ${dif >= 0 ? 'sobe' : 'cai'} ${brl.format(Math.abs(dif))}.</span>
+    <button type="button" class="link-acao" id="orc-defasado-ver">Conferir e atualizar</button>`;
+  caixa.hidden = false;
+  $('#orc-defasado-ver').addEventListener('click', () => { caixa.hidden = true; conferirPrecos(o); });
+}
+
 async function conferirPrecos(o) {
   const caixa = $('#orc-mudar-mes'); if (!caixa) return;
   const fechar = () => { caixa.hidden = true; caixa.innerHTML = ''; };

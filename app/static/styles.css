@@ -2634,3 +2634,9 @@ tr.linha-encargo td.total { font-style: normal; }
 /* atualizar preços: tabela do que muda antes de gravar */
 .precos-muda { margin: 8px 0 10px; font-size: 13px; }
 .precos-muda td.sobe { color: var(--perigo); } .precos-muda td.desce { color: var(--ok, #1B8A5A); }
+
+/* aviso de preços desatualizados no topo do orçamento */
+.orc-defasado { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 0 0; padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--aviso, #b7791f) 45%, transparent); border-radius: 8px;
+  background: color-mix(in srgb, var(--aviso, #b7791f) 10%, transparent); font-size: .92rem; }
+.orc-defasado[hidden] { display: none; }
