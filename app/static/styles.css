@@ -2630,3 +2630,7 @@ tr.linha-encargo td.total { font-style: normal; }
 .orc-bases-salvar i { font-style: normal; font-size: 11px; color: var(--tinta-3); text-transform: uppercase; }
 .orc-bases-salvar summary { cursor: pointer; font-weight: 600; }
 .orc-bases-acoes { display: flex; gap: 8px; margin-top: 8px; }
+
+/* atualizar preços: tabela do que muda antes de gravar */
+.precos-muda { margin: 8px 0 10px; font-size: 13px; }
+.precos-muda td.sobe { color: var(--perigo); } .precos-muda td.desce { color: var(--ok, #1B8A5A); }

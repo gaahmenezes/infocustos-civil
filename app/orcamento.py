@@ -986,7 +986,7 @@ def _simular_itens(c, oid, ref=None):
                 efetivo = r2(p['preco'] - min(complementares(i['tipo'], i['base'], i['codigo'], p['referencia'], p['descricao'], p['preco']), p['preco']))
             nt = r2(i['quantidade'] * (efetivo if fator == 1 else r2(efetivo * fator)))
             novo_total += nt
-            linhas.append({'id': i['id'], 'numero': i['numero'], 'codigo': i['codigo'], 'base': i['base'], 'descricao': i['descricao'],
+            linhas.append({'id': i['id'], 'numero': i['numero'], 'tipo': i['tipo'], 'codigo': i['codigo'], 'base': i['base'], 'descricao': i['descricao'],
                            'unidade': i['unidade'], 'quantidade': i['quantidade'], 'de_referencia': i['referencia'], 'para_referencia': p['referencia'],
                            'custo_unit_antes': i['custo_unit'], 'custo_unit_depois': efetivo, 'custo_gravar': p['preco'],
                            'total_antes': i['total'], 'total_depois': nt,

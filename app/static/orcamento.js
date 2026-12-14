@@ -269,6 +269,7 @@ async function abrirOrcamento(id, dados) {
       <div class="acoes">
         <a class="botao primario" href="${rotaOrc(o.id, 'relatorio')}">Emitir relatório</a>
         ${menu('Mais', [`<a role="menuitem" href="/api/orcamentos/${o.id}/exportar.xlsx">Planilha do Excel (.xlsx)</a>`,
+          '<button type="button" role="menuitem" id="orc-atualizar-precos">Atualizar preços</button>',
           '<button type="button" role="menuitem" id="orc-duplicar">Duplicar orçamento</button>',
           '<button type="button" role="menuitem" class="perigo" id="orc-excluir">Excluir orçamento</button>'])}
       </div>
@@ -349,6 +350,7 @@ function ligarCabecalho(o) {
     if (!(v >= 0 && v <= 100)) { avisar('O BDI precisa ficar entre 0 e 100%.'); e.target.value = num2.format(ORC.atual.bdi); return; }
     const n = await salvar('bdi', v); if (n) { e.target.value = num2.format(n.bdi); abrirOrcamento(n.id, n); avisar(`BDI alterado para ${num2.format(n.bdi)}%. Preços recalculados.`); }
   });
+  $('#orc-atualizar-precos').addEventListener('click', () => conferirPrecos(o));
   $('#orc-duplicar').addEventListener('click', async () => {
     const n = await req(`/api/orcamentos/${o.id}/duplicar`, 'POST'); location.hash = rotaOrc(n.id); avisar('Orçamento duplicado.');
   });
@@ -959,6 +961,43 @@ function ligarMudarMes(o) {
       });
     } catch (e) { caixa.innerHTML = `<p class="erro">${esc(e.message)}</p>`; }
   });
+}
+
+// ---------- atualizar preços sem mudar a data-base ----------
+// Os itens guardam o custo do momento em que foram lançados. Depois de editar encargos, composições ou insumos próprios,
+// este botão recalcula com os preços de agora (no mesmo mês) e mostra, antes de gravar, o que muda.
+async function conferirPrecos(o) {
+  const caixa = $('#orc-mudar-mes'); if (!caixa) return;
+  const fechar = () => { caixa.hidden = true; caixa.innerHTML = ''; };
+  caixa.hidden = false; caixa.innerHTML = '<p class="carregando">Conferindo os preços…</p>';
+  caixa.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  try {
+    const r = await req(`/api/orcamentos/${o.id}/atualizacao?referencia=${encodeURIComponent(o.referencia)}`);
+    const mudam = r.itens.filter((x) => Math.abs(x.custo_unit_depois - x.custo_unit_antes) >= 0.005);
+    if (!mudam.length) {
+      caixa.innerHTML = `<p><b>Os preços já estão em dia.</b> Nenhum item mudou desde que foi lançado.</p><div class="acoes"><button type="button" class="botao" id="orc-precos-fechar">Fechar</button></div>`;
+      $('#orc-precos-fechar').addEventListener('click', fechar); return;
+    }
+    const linha = (x) => `<tr><td class="n">${esc(x.numero)}</td><td>${codLink(x.tipo || 'servico', x.base, x.codigo)} ${esc((x.descricao || '').slice(0, 80))}</td>
+      <td class="num">${num2.format(x.custo_unit_antes)}</td><td class="num">${num2.format(x.custo_unit_depois)}</td>
+      <td class="num ${x.custo_unit_depois > x.custo_unit_antes ? 'sobe' : 'desce'}">${x.variacao == null ? '—' : `${x.variacao > 0 ? '+' : ''}${num2.format(x.variacao * 100)}%`}</td>
+      <td class="num">${brl.format(x.total_depois - x.total_antes)}</td></tr>`;
+    caixa.innerHTML = `<p><b>Atualizar os preços?</b> ${mudam.length} ${mudam.length === 1 ? 'item muda' : 'itens mudam'} de custo com os preços de agora, na mesma data-base (${esc(nomeRef(o.referencia))}).
+        Total: <b>${brl.format(r.total_antes)}</b> → <b>${brl.format(r.total_depois)}</b>.</p>
+      <div class="tabela-rola"><table class="planilha precos-muda"><thead><tr><th>Item</th><th>Serviço ou insumo</th><th class="num">Custo antes</th><th class="num">Custo agora</th><th class="num">Variação</th><th class="num">Diferença no total</th></tr></thead>
+        <tbody>${mudam.slice(0, 200).map(linha).join('')}</tbody></table></div>
+      ${mudam.length > 200 ? `<p>Mostrando os 200 que mais mudam o total.</p>` : ''}
+      <div class="acoes"><button type="button" class="botao primario" id="orc-precos-ok">Atualizar preços</button>
+        <button type="button" class="botao" id="orc-precos-cancelar">Cancelar</button></div>`;
+    $('#orc-precos-cancelar').addEventListener('click', fechar);
+    $('#orc-precos-ok').addEventListener('click', async (ev) => {
+      ev.target.disabled = true;
+      try {
+        const n = await req(`/api/orcamentos/${o.id}/atualizar?referencia=${encodeURIComponent(o.referencia)}`, 'POST');
+        await abrirOrcamento(n.id, n); avisar(`${VISTO}Preços atualizados: ${mudam.length} ${mudam.length === 1 ? 'item' : 'itens'}. Novo total ${brl.format(n.total)}.`, 6000);
+      } catch (err) { ev.target.disabled = false; avisar(esc(err.message)); }
+    });
+  } catch (e) { caixa.innerHTML = `<p class="erro">${esc(e.message)}</p>`; }
 }
 
 // ---------- totais sempre à vista ----------

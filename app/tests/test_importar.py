@@ -448,3 +448,19 @@ def test_trocar_bases_do_orcamento_busca_os_itens_nas_bases_marcadas():
     sinapi = [i for i in it.values() if i['base'] == 'SINAPI']
     proprio = [i for i in it.values() if i['base'] == 'PROPRIA' and i['tipo'] == 'servico']
     assert not sinapi and proprio and proprio[0]['codigo'] == feita['codigo']             # a composição feita a partir da SINAPI
+
+
+def test_atualizar_precos_na_mesma_data_base_traz_o_custo_novo_do_item_proprio():
+    bid = c.post('/api/proprias/bases', json={'nome': 'Preços em dia'}).json()['id']
+    ins = c.post('/api/proprias/insumos', json={'descricao': 'Telha X', 'unidade': 'un', 'preco': 10.0, 'base_id': bid}).json()['codigo']
+    o = c.post('/api/orcamentos', json={'nome': 'Atualizar preços', 'bdi': 0}).json()
+    et = c.post(f"/api/orcamentos/{o['id']}/etapas", json={'titulo': 'X'}).json()['etapas'][0]['id']
+    c.post(f"/api/orcamentos/{o['id']}/itens", json={'etapa_id': et, 'tipo': 'insumo', 'base': 'PROPRIA', 'codigo': ins, 'quantidade': 3})
+    c.patch(f'/api/proprias/insumos/{ins}', json={'preco': 12.5})
+    o = c.get(f"/api/orcamentos/{o['id']}").json()
+    assert o['total'] == 30.0                                    # o item guarda o custo de quando entrou
+    sim = c.get(f"/api/orcamentos/{o['id']}/atualizacao", params={'referencia': o['referencia']}).json()
+    x = [l for l in sim['itens'] if l['codigo'] == ins][0]
+    assert (x['custo_unit_antes'], x['custo_unit_depois'], x['tipo']) == (10.0, 12.5, 'insumo') and sim['total_depois'] == 37.5
+    n = c.post(f"/api/orcamentos/{o['id']}/atualizar", params={'referencia': o['referencia']}).json()
+    assert n['total'] == 37.5 and n['referencia'] == o['referencia']
