@@ -2778,3 +2778,72 @@ a.cartao:hover, .cartao.clicavel:hover, .pi-num:is(a):hover { box-shadow: var(--
   .menu[open] > .menu-lista { transform-origin: top right; animation: menu-abre var(--t-rapido) var(--suave) both; }
 }
 @keyframes menu-abre { from { opacity: 0; transform: translateY(-4px) scale(0.97); } }
+
+/* ===================== composição no celular: cada item vira um cartão ===================== */
+/* mesma tabela e mesmos dados; só muda o arranjo. Coeficiente e unidade, que antes sumiam, voltam numa linha de detalhes */
+@media (max-width: 600px) {
+  .arvore { display: block; overflow: visible; }
+  .arvore thead { display: none; }
+  .arvore tbody { display: block; }
+  .arvore tr.secao { display: block; }
+  .arvore tr.secao td { display: block; }
+  .arvore tr:not(.secao) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-areas: "cod cod total" "desc desc desc" "unit coef unitp" "peso peso peso";
+    gap: 4px 12px; padding: 12px 4px; border-bottom: 1px solid var(--linha); }
+  .arvore tr:not(.secao) > td { display: block; padding: 0 !important; border: 0 !important; background: none; text-align: left; }
+  .arvore tr.filho { margin-left: calc(var(--nivel, 1) * 12px); padding-left: 10px; border-left: 2px solid var(--planta-borda, var(--linha)); }
+  .arvore td.cod { grid-area: cod; }
+  .arvore td.desc { grid-area: desc; font-size: var(--fs-14); line-height: 1.4; color: var(--tinta); }
+  .arvore td.total { grid-area: total; text-align: right; font-size: var(--fs-16); font-weight: 700; align-self: center; }
+  .arvore td.col-unit, .arvore td.col-coef { display: block !important; }
+  .arvore td.col-unit { grid-area: unit; }
+  .arvore td.col-coef { grid-area: coef; }
+  .arvore tr:not(.secao) > td:nth-child(5) { grid-area: unitp; text-align: right; }
+  .arvore td.col-unit, .arvore td.col-coef, .arvore tr:not(.secao) > td:nth-child(5) { font-size: var(--fs-13); color: var(--tinta-2); }
+  .arvore td.col-unit::before { content: "Un. "; color: var(--tinta-3); }
+  .arvore td.col-coef::before { content: "Coef. "; color: var(--tinta-3); }
+  .arvore tr:not(.secao) > td:nth-child(5)::before { content: "Unit. "; color: var(--tinta-3); }
+  .arvore td.col-peso { grid-area: peso; display: flex; align-items: center; gap: 8px; }
+  .arvore td.col-peso:empty { display: none; }
+  .arvore td.col-peso .peso { flex: 1; }
+  .arvore tr:hover td { background: none; }
+  /* destaque e recuo ficam no cartão inteiro, não em cada pedaço */
+  .arvore tr:not(.secao) > td { background: none !important; box-shadow: none !important; }
+  .arvore tr.ligado, .arvore tr.origem { background: var(--superficie-2); border-radius: var(--raio-p); }
+  .arvore tr.filho { background: color-mix(in srgb, var(--planta-claro) 40%, var(--superficie)); border-left-color: var(--acao); }
+  .arvore td.total { justify-self: end; white-space: nowrap; }
+  .arvore tr:not(.secao) { gap: 2px 12px; }
+  .arvore td.col-peso { margin-top: 4px; max-width: 60%; }
+  /* linha do encargo social: só nome e valor */
+  .arvore tr.linha-encargo { grid-template-areas: "desc desc total"; }
+  .arvore tr.linha-encargo > td:is(.cod, .col-unit, .col-coef, :nth-child(5), .col-peso) { display: none !important; }
+}
+
+/* ===================== estados de erro e vazios no mesmo estilo ===================== */
+/* erro: ícone de alerta à esquerda, faixa âmbar e texto em duas linhas (título em negrito + detalhe) */
+:root { --ico-alerta: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z'/%3E%3Cpath d='M12 9v4M12 17h.01'/%3E%3C/svg%3E");
+  --ico-lupa: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E"); }
+.erro { position: relative; padding: 14px 16px 14px 48px; line-height: 1.5; color: var(--tinta-2); }
+.erro b { color: var(--tinta); }
+.erro::before { content: ""; position: absolute; left: 16px; top: 15px; width: 20px; height: 20px; background: var(--sinal);
+  -webkit-mask: var(--ico-alerta) center / contain no-repeat; mask: var(--ico-alerta) center / contain no-repeat; }
+.cartao .vazio-erro::before { content: ""; flex: none; width: 20px; height: 20px; background: var(--sinal);
+  -webkit-mask: var(--ico-alerta) center / contain no-repeat; mask: var(--ico-alerta) center / contain no-repeat; }
+/* busca sem resultado nas bases próprias: mesmo desenho do estado vazio do resto do site */
+.nada { display: grid; justify-items: center; gap: 4px; padding: 32px 20px; }
+.nada::before { content: ""; width: 32px; height: 32px; margin-bottom: 6px; background: var(--tinta-3);
+  -webkit-mask: var(--ico-lupa) center / contain no-repeat; mask: var(--ico-lupa) center / contain no-repeat; }
+td.nada { display: table-cell; }
+td.nada::before { display: block; margin: 0 auto 8px; }
+/* placar do comparativo sem altas ou sem quedas: texto discreto e centrado na coluna */
+.pl-vazio { padding: 16px 0; text-align: center; color: var(--tinta-3); }
+.esp-vazio { display: flex; align-items: center; gap: 8px; }
+.esp-vazio::before { content: ""; flex: none; width: 16px; height: 16px; background: var(--sinal);
+  -webkit-mask: var(--ico-alerta) center / contain no-repeat; mask: var(--ico-alerta) center / contain no-repeat; }
+
+/* ===================== ícones: um traço só ===================== */
+/* ícones de 24 px com traço 1,9; setas pequenas de 12 px com 1,8; ilustrações dos estados vazios com o mesmo traço visual (~1,8 px) */
+.busca-icone, .busca-limpar svg, .tema svg, .atalho-paleta svg, .paleta-topo svg, .nav-baixo svg, .orc-c-excluir svg, .ap-busca svg { stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.seta, .voltar-lista svg, .conheca svg, .ver-base svg, .dt-campo .seta, .recolher svg { stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cartao .vazio-cartao svg { stroke-width: 3.6; }
+.vazio-detalhe svg { stroke-linejoin: round; }

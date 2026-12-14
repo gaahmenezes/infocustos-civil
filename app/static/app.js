@@ -456,7 +456,7 @@ async function desenharInicio() {
       ? orcs.map((o) => `<li><a href="${rotaOrc(o.id)}"><span class="linha-1">${esc(o.nome)}</span><span class="valor-dir">${brl.format(o.total)}</span>
           <span class="linha-2">${esc(nomeRef(o.referencia))} · ${o.qtd_itens} ${o.qtd_itens === 1 ? 'item' : 'itens'}${o.divisao && o.qtd_itens ? `<span class="pi-div">${barraDivisao(o.divisao)}</span>` : ''}</span></a></li>`).join('')
       : `<li class="vazio-cartao"><svg viewBox="0 0 48 48" aria-hidden="true">${ICONES.planilha}</svg><span>Nenhum orçamento ainda. <a class="link-acao" href="#/orcamentos">Criar o primeiro</a></span></li>`;
-  } catch (_) { $('#c-orcamentos').innerHTML = '<li class="vazio-cartao">Não foi possível carregar os orçamentos.</li>'; }
+  } catch (_) { $('#c-orcamentos').innerHTML = '<li class="vazio-cartao vazio-erro">Não foi possível carregar os orçamentos. Atualize a página para tentar de novo.</li>'; }
 }
 
 // ---------- estados da tela e transições ----------

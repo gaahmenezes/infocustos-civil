@@ -74,8 +74,8 @@ window.placarComparativo = function (altas, quedas, de, para) {
       <span class="pl-trilho"><i style="--w:${((Math.abs(x.v) / max) * 100).toFixed(1)}%"></i></span>
       <b class="pl-v">${x.v > 0 ? '+' : '−'}${pct.format(Math.abs(x.v))}</b></a>`;
   return `<section class="placar" aria-label="Maiores altas e quedas de ${esc(de)} para ${esc(para)}">
-    <div class="pl-col"><h3><span class="pl-sinal alta">▲</span> Maiores altas</h3>${a.map(linha).join('') || '<p class="sub">Nenhuma alta.</p>'}</div>
-    <div class="pl-col"><h3><span class="pl-sinal baixa">▼</span> Maiores quedas</h3>${q.map(linha).join('') || '<p class="sub">Nenhuma queda.</p>'}</div>
+    <div class="pl-col"><h3><span class="pl-sinal alta">▲</span> Maiores altas</h3>${a.map(linha).join('') || '<p class="sub pl-vazio">Nenhuma alta.</p>'}</div>
+    <div class="pl-col"><h3><span class="pl-sinal baixa">▼</span> Maiores quedas</h3>${q.map(linha).join('') || '<p class="sub pl-vazio">Nenhuma queda.</p>'}</div>
   </section>`;
 };
 // as linhas que continuam no placar deslizam do lugar antigo para o novo; as barras crescem do tamanho antigo
