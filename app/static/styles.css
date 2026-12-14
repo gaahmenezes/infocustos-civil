@@ -2733,3 +2733,30 @@ thead.cabeca-colada th { box-shadow: 0 1px 0 var(--linha), 0 8px 14px -10px rgb(
 /* início, "Seus orçamentos": a barrinha da divisão do custo fica sempre à direita, alinhada com o valor */
 .cartao .linha-2:has(.pi-div) { display: flex; align-items: center; gap: 10px; }
 .cartao .linha-2 .pi-div { margin-left: auto; }
+
+/* ===================== profundidade, camadas do tema escuro e foco ===================== */
+/* foco: um anel só em todo o site. Grafite no claro e âmbar no escuro (contraste ≥ 3:1 nos dois), com um halo âmbar nos campos */
+:root { --foco: #17191C; --foco-halo: rgb(245 184 0 / 0.30); --superficie-3: var(--superficie);
+  --sombra-foco: 0 0 0 1px var(--foco), 0 0 0 4px var(--foco-halo); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --foco: #F7C948; --foco-halo: rgb(247 201 72 / 0.22); --superficie-3: #22252A; }
+}
+:root[data-theme="dark"] { --foco: #F7C948; --foco-halo: rgb(247 201 72 / 0.22); --superficie-3: #22252A; }
+:focus-visible, .cabecalho :focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
+.res:focus-visible { outline: 2px solid var(--foco); outline-offset: -2px; }
+.rel-tipo:has(input:focus-visible) { outline: 2px solid var(--foco); outline-offset: 2px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, .dt-campo:focus-visible { outline: none; box-shadow: var(--sombra-foco); border-color: var(--foco); }
+.g-alvo:focus-visible { stroke: var(--foco); }
+
+/* tema escuro em camadas: fundo < cartão < flutuante. Quem flutua fica um tom mais claro */
+.dialogo, .paleta, .menu-lista, .add-res, .dica, .espiar { background: var(--superficie-3); }
+.espiar { box-shadow: var(--sombra-3), var(--luz-topo); }
+/* os números do painel seguem os outros cartões: elevação no lugar da borda */
+.pi-num { border-color: transparent; box-shadow: var(--sombra-1), var(--luz-topo); }
+/* cartão clicável sobe um nível ao passar o mouse */
+a.cartao:hover, .cartao.clicavel:hover, .pi-num:is(a):hover { box-shadow: var(--sombra-2), var(--luz-topo); }
+@media (prefers-reduced-motion: no-preference) {
+  .pi-num, a.cartao, .cartao.clicavel { transition: box-shadow var(--t-medio, 200ms) ease; }
+}
+/* a busca grande da tela inicial também mostra o anel (antes perdia para a sombra de destaque) */
+.busca input:focus-visible, body.ocioso .busca input:focus-visible { border-color: var(--foco); box-shadow: var(--sombra-foco), var(--sombra-1); }
