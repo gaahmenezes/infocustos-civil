@@ -1,4 +1,4 @@
-// Mão de obra e prazo (aba do orçamento) e emissão de relatório por tipo.
+// Mão de obra (aba do orçamento, sem prazo nem cronograma) e emissão de relatório por tipo.
 const { chromium } = require('playwright');
 const ok = (c, m) => { console.log((c ? 'OK  ' : 'FALHA ') + m); if (!c) process.exitCode = 1; };
 const U = 'http://localhost:8000';
@@ -17,28 +17,22 @@ const U = 'http://localhost:8000';
   const cel = d.etapas.find((e) => e.id === c);
   ok(Math.abs(Object.values(cel.horas).reduce((s, v) => s + v, 0) - d.horas_todas) < 0.1, 'A célula soma as horas das subetapas');
   await p.goto(`${U}/#/orcamento/${o.id}/prazo`); await p.waitForSelector('.prz-resumo');
-  // o prazo sai só do profissional de cada serviço (aqui o armador e o operador): servente a mais não muda o prazo
-  const prazo = () => p.textContent('.prz-resumo div:nth-child(2) b');
-  const muda = async (chave, n) => { await p.fill(`[data-prz-eq="${chave}"]`, n); await p.press(`[data-prz-eq="${chave}"]`, 'Tab'); await p.waitForTimeout(300); };
-  const antes = await prazo();
-  ok(!(await p.$('[data-prz-eq="servente de obras"]')) && (await p.textContent('#orc-corpo')).includes('Acompanham'), 'Servente só acompanha quando o serviço tem profissional: fora da equipe e do prazo');
   const itemEst = d.itens.find((i) => i.codigo === '100651'), itemEsc = d.itens.find((i) => i.codigo === '102276');
   ok(itemEst.principal === 'armador' && itemEsc.principal === 'operador de escavadeira', `Quem define: estaca ${itemEst.principal}, escavação ${itemEsc.principal}`);
-  await muda('armador', '3'); const depois = await prazo();
-  ok(antes !== depois, `Mais armadores encurtam o prazo: ${antes} → ${depois}`);
-  // cronograma: a segunda subetapa junto com a primeira encurta a obra; histograma desenhado
-  const soma = await p.textContent('.prz-resumo div:nth-child(2) b');
-  await p.check(`[data-prz-junto="${s2}"]`); await p.waitForTimeout(300);
-  const junto = await p.textContent('.prz-resumo div:nth-child(2) b');
-  ok(junto !== soma && await p.$$eval('.gantt .gt-barra', (l) => l.length) === 3, `Etapa junto com a anterior encurta o prazo: ${soma} → ${junto}`);
-  ok(await p.$$eval('.histograma rect', (l) => l.length) > 0, 'Histograma de mão de obra desenhado');
-  await p.fill('#prz-inicio', '2027-01-04'); await p.dispatchEvent('#prz-inicio', 'change'); await p.waitForTimeout(300);
-  ok(/04\/01\/27/.test(await p.textContent('.gantt')), 'Cronograma com datas a partir do início da obra');
-  await p.uncheck(`[data-prz-junto="${s2}"]`); await p.waitForTimeout(300);
-  await p.click('[data-prz-modo="prazo"]'); await p.fill('#prz-alvo', '5'); await p.press('#prz-alvo', 'Tab'); await p.waitForTimeout(300);
-  const dias = Number((await p.textContent('.prz-resumo div:nth-child(2) b')).replace(/[^\d,]/g, '').replace(',', '.'));
-  ok(dias > 0 && dias <= 5, `Equipe calculada cabe no prazo de 5 dias: ${dias}`);
-  ok((await p.request.get(await p.getAttribute('.prz-opcoes a.botao', 'href').then((h) => U + h))).ok(), 'Planilha do Excel da análise de prazo');
+  const corpo = () => p.textContent('#orc-corpo');
+  ok((await corpo()).includes('Acompanham'), 'Servente aparece só como quem acompanha quando o serviço tem profissional');
+  // sem prazo estimado, equipe, cronograma nem histograma: vários serviços correm ao mesmo tempo
+  ok(!(await p.$('.gantt, .histograma, [data-prz-eq], [data-prz-junto], #prz-inicio, #prz-jornada, [data-prz-modo]')) && !/Prazo estimado|dias úteis/i.test(await corpo()),
+    'A aba não tem prazo estimado, equipe, cronograma nem histograma');
+  // produtividade de 50% dobra as horas
+  const horas = async () => Number((await p.textContent('.prz-resumo div:nth-child(1) b')).replace(/[^\d,]/g, '').replace(',', '.'));
+  const h100 = await horas();
+  await p.fill('#prz-prod', '50'); await p.press('#prz-prod', 'Tab'); await p.waitForTimeout(300);
+  const h50 = await horas();
+  ok(Math.abs(h50 - 2 * h100) < 0.2, `Produtividade de 50% dobra as horas: ${h100} → ${h50}`);
+  const href = await p.getAttribute('.prz-opcoes a.botao', 'href');
+  ok(/produtividade=50/.test(href) && (await p.request.get(U + href)).ok(), 'Planilha do Excel com a produtividade informada');
+  await p.fill('#prz-prod', '100'); await p.press('#prz-prod', 'Tab'); await p.waitForTimeout(300);
   for (const [t, h2] of [['mo-valor', 'Mão de obra por etapa'], ['sintetico', 'Planilha orçamentária'], ['analitico', 'Orçamento analítico'], ['abc-mat', 'Curva ABC de materiais'], ['abc-serv', 'Curva ABC de serviços'], ['prazo', 'Mão de obra e prazo']]) {
     await p.goto(`${U}/#/orcamento/${o.id}/relatorio`); await p.waitForSelector('.rel-tipos');
     await p.check(`[name="rel-tipo"][value="${t}"]`); await p.waitForFunction((x) => [...document.querySelectorAll('.folha h2')].some((h) => h.textContent === x), h2);
