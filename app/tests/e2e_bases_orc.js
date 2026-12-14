@@ -8,6 +8,9 @@ let ok = 0, falha = 0; const v = (c, m) => { console.log((c ? 'OK  ' : 'FALHA ')
   const o = await api('post', '/api/orcamentos', { nome: 'Roteiro bases vigentes', bdi: 0 });
   await api('post', `/api/orcamentos/${o.id}/etapas`, { titulo: 'Fundação', pai_id: o.etapas[0].id });
   await p.goto(U + `/#/orcamento/${o.id}`); await p.waitForSelector('#orc-editar');
+  // a mudança das bases só vale ao clicar em "Salvar bases"
+  const salvarBases = async () => { await p.waitForSelector('#orc-bases-ok'); await p.click('#orc-bases-ok'); await p.waitForTimeout(800);
+    if (!(await p.$('[data-orc-base]'))) { await p.click('#orc-editar'); await p.waitForSelector('[data-orc-base]'); } };
   const buscar = async (termo) => {
     await p.fill('#pa-busca', ''); await p.fill('#pa-busca', termo); await p.waitForSelector('#form-etapa .add-res li', { timeout: 10000 }); await p.waitForTimeout(300);
     return p.$$eval('#form-etapa .add-res li[data-k] .cb-base', (l) => [...new Set(l.map((x) => x.textContent.trim()))]);
@@ -18,11 +21,14 @@ let ok = 0, falha = 0; const v = (c, m) => { console.log((c ? 'OK  ' : 'FALHA ')
   await p.click('#orc-editar'); await p.waitForSelector('[data-orc-base]');
   const chaves = await p.$$eval('[data-orc-base]', (l) => l.map((x) => x.dataset.orcBase));
   for (const k of chaves) { if (k !== `P${propria.id}` && await p.isChecked(`[data-orc-base="${k}"]`)) { await p.uncheck(`[data-orc-base="${k}"]`); await p.waitForTimeout(500); } }
+  v((await api('get', `/api/orcamentos/${o.id}`)).bases === '' && !(await p.$('#orc-bases-salvar[hidden]')), 'Desmarcar não grava sozinho: pede para salvar');
+  await salvarBases();
   v(/bases/.test(await p.textContent('.orc-dados')) && (await p.textContent('.orc-dados')).includes(propria.nome), 'O resumo do orçamento mostra a base vigente: ' + propria.nome);
   const so = await buscar('concreto');
   v(so.length === 1 && so[0].toUpperCase() === propria.nome.toUpperCase(), `Com só "${propria.nome}" vigente, a busca traz só ela: ${so.join(', ')}`);
   // só ORSE
   await p.check('[data-orc-base="ORSE"]'); await p.waitForTimeout(500); await p.uncheck(`[data-orc-base="P${propria.id}"]`); await p.waitForTimeout(600);
+  await salvarBases();
   const orse = await buscar('concreto');
   v(orse.length === 1 && orse[0] === 'ORSE', 'Com só a ORSE vigente, a busca traz só a ORSE: ' + orse.join(', '));
   await p.screenshot({ path: OUT + '/bases_orc.png' });
@@ -37,6 +43,7 @@ let ok = 0, falha = 0; const v = (c, m) => { console.log((c ? 'OK  ' : 'FALHA ')
   // marcar todas de novo volta a "todas"
   await p.reload(); await p.waitForSelector('#orc-editar'); await p.click('#orc-editar');
   for (const k of chaves) { if (!(await p.isChecked(`[data-orc-base="${k}"]`))) { await p.check(`[data-orc-base="${k}"]`); await p.waitForTimeout(500); } }
+  await salvarBases();
   v((await api('get', `/api/orcamentos/${o.id}`)).bases === '', 'Todas marcadas = sem restrição');
   v(!erros.length, 'Sem erros de JavaScript ' + JSON.stringify(erros));
   await p.request.delete(U + `/api/orcamentos/${o.id}`); await p.request.delete(U + `/api/orcamentos/${d.id}`);

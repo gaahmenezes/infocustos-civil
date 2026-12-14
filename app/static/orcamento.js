@@ -238,8 +238,9 @@ async function abrirOrcamento(id, dados) {
           <label class="curto">BDI (%)<input id="orc-bdi" inputmode="decimal" value="${num2.format(o.bdi)}"></label>
           <label class="curto">Data-base<select id="orc-mes">${((estado.ref && estado.ref.referencias) || []).map((r) =>
             `<option value="${esc(r.id)}"${r.id === o.referencia ? ' selected' : ''}>${esc(r.descricao.replace(/-1$/, ''))}</option>`).join('')}</select></label>
-          <fieldset class="orc-bases"><legend>Bases vigentes neste orçamento <span>a busca de itens procura só nelas; os itens já lançados não mudam</span></legend>
+          <fieldset class="orc-bases"><legend>Bases vigentes neste orçamento <span>a busca de itens procura só nelas; ao salvar, os itens de uma base desmarcada passam a vir das marcadas</span></legend>
             ${basesVigentes(o).todas.map((b) => `<label class="orc-base-op${b.k.startsWith('P') ? ' propria' : ''}"><input type="checkbox" data-orc-base="${esc(b.k)}"${basesVigentes(o).sel.some((x) => x.k === b.k) ? ' checked' : ''}>${esc(b.nome)}</label>`).join('')}
+            <div class="orc-bases-salvar" id="orc-bases-salvar" hidden></div>
           </fieldset>
           <div class="orc-compl orc-bdi-op${o.bdi_no_total ? ' ligado' : ''}" id="orc-bdi-total">
             <button type="button" class="chave" id="orc-bdi-total-bt" role="switch" aria-checked="${!!o.bdi_no_total}"><span class="chave-trilho" aria-hidden="true"><i></i></span>BDI só no total do orçamento</button>
@@ -309,12 +310,38 @@ function ligarCabecalho(o) {
   // cliente e local aparecem no resumo acima dos campos: redesenha para o resumo acompanhar
   const salvarTexto = async (campo, valor) => { const n = await salvar(campo, valor); if (n) abrirOrcamento(n.id, n); };
   $('#orc-cliente').addEventListener('change', (e) => salvarTexto('cliente', e.target.value));
+  // bases vigentes: a mudança só vale ao salvar; antes, mostra quais itens vão trocar de base
+  const basesMarcadas = () => { const l = [...document.querySelectorAll('[data-orc-base]:checked')].map((x) => x.dataset.orcBase);
+    return l.length === document.querySelectorAll('[data-orc-base]').length ? '' : l.join(','); };  // todas marcadas = sem restrição
+  const painelBases = $('#orc-bases-salvar');
+  const itemTroca = (t) => `<li><b>${esc(t.numero)}</b> ${esc(t.codigo_exib)} <i>${esc(t.base_nome)}</i>${t.para_codigo ? ` → ${esc(t.para_exib)} <i>${esc(t.para_base_nome)}</i>` : ''} · ${esc((t.descricao || '').slice(0, 70))}</li>`;
+  let pedidoBases = 0;
   document.querySelectorAll('[data-orc-base]').forEach((cb) => cb.addEventListener('change', async () => {
-    const marcadas = [...document.querySelectorAll('[data-orc-base]:checked')].map((x) => x.dataset.orcBase);
-    if (!marcadas.length) { cb.checked = true; avisar('Deixe ao menos uma base vigente no orçamento.'); return; }
-    const todas = document.querySelectorAll('[data-orc-base]').length;
-    const n = await salvar('bases', marcadas.length === todas ? '' : marcadas.join(','));  // todas marcadas = sem restrição
-    if (n) { await abrirOrcamento(n.id, n); const b = document.querySelector(`[data-orc-base="${cb.dataset.orcBase}"]`); if (b) b.focus(); avisar(`${VISTO}Bases vigentes: ${esc(basesVigentes(n).sel.map((x) => x.nome).join(', '))}.`); }
+    if (!document.querySelector('[data-orc-base]:checked')) { cb.checked = true; avisar('Deixe ao menos uma base vigente no orçamento.'); return; }
+    const sel = basesMarcadas();
+    if (sel === (o.bases || '')) { painelBases.hidden = true; painelBases.innerHTML = ''; return; }
+    const meu = ++pedidoBases;
+    painelBases.hidden = false; painelBases.innerHTML = '<p>Conferindo os itens…</p>';
+    let r; try { r = await req(`/api/orcamentos/${o.id}/bases`, 'POST', { bases: sel, simular: true }); } catch (err) { if (meu === pedidoBases) painelBases.innerHTML = `<p>${esc(err.message)}</p>`; return; }
+    if (meu !== pedidoBases) return;
+    painelBases.innerHTML = `<p><b>A mudança só vale ao salvar.</b> ${r.trocas.length ? `${r.trocas.length} ${r.trocas.length === 1 ? 'item passa' : 'itens passam'} a vir das bases marcadas, com o preço de lá.` : 'Nenhum item muda de base.'}
+        ${r.faltam.length ? ` ${r.faltam.length} ${r.faltam.length === 1 ? 'item não foi achado' : 'itens não foram achados'} nas bases marcadas e ${r.faltam.length === 1 ? 'fica' : 'ficam'} como ${r.faltam.length === 1 ? 'está' : 'estão'}.` : ''}</p>
+      ${r.trocas.length ? `<details${r.trocas.length <= 6 ? ' open' : ''}><summary>Itens que trocam de base (${r.trocas.length})</summary><ul>${r.trocas.slice(0, 200).map(itemTroca).join('')}</ul></details>` : ''}
+      ${r.faltam.length ? `<details><summary>Itens não achados (${r.faltam.length})</summary><ul>${r.faltam.slice(0, 200).map(itemTroca).join('')}</ul></details>` : ''}
+      <div class="orc-bases-acoes"><button type="button" class="botao primario" id="orc-bases-ok">Salvar bases</button><button type="button" class="botao" id="orc-bases-desfazer">Desfazer</button></div>`;
+    $('#orc-bases-desfazer').addEventListener('click', () => {
+      const atuais = basesVigentes(o).sel.map((x) => x.k);
+      document.querySelectorAll('[data-orc-base]').forEach((x) => { x.checked = atuais.includes(x.dataset.orcBase); });
+      painelBases.hidden = true; painelBases.innerHTML = '';
+    });
+    $('#orc-bases-ok').addEventListener('click', async (ev) => {
+      ev.target.disabled = true;
+      try {
+        const n = await req(`/api/orcamentos/${o.id}/bases`, 'POST', { bases: basesMarcadas() });
+        await abrirOrcamento(n.id, n);
+        avisar(`${VISTO}Bases vigentes: ${esc(basesVigentes(n).sel.map((x) => x.nome).join(', '))}.${n.trocas.length ? ` ${n.trocas.length} ${n.trocas.length === 1 ? 'item trocou' : 'itens trocaram'} de base.` : ''}${n.faltam.length ? ` ${n.faltam.length} não ${n.faltam.length === 1 ? 'foi achado e ficou' : 'foram achados e ficaram'} como estava${n.faltam.length === 1 ? '' : 'm'}.` : ''}`);
+      } catch (err) { ev.target.disabled = false; avisar(esc(err.message)); }
+    });
   }));
   $('#orc-local').addEventListener('change', (e) => salvarTexto('local', e.target.value));
   $('#orc-bdi').addEventListener('change', async (e) => {

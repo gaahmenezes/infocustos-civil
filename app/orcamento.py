@@ -712,6 +712,107 @@ def novo_item(oid: int, d: NovoItem):
         return o
 
 
+class TrocaBases(BaseModel):
+    bases: str = Field('', max_length=400)  # "ORSE,SINAPI,P3"; vazio = todas
+    simular: bool = False
+
+
+OFICIAIS = ('ORSE', 'SINAPI', 'SICRO')
+
+
+def _chave_desc(descricao, unidade):
+    import proprias
+    return (' '.join(proprias.sem_acento(descricao or '').split()), proprias.sem_acento(unidade or '').strip())
+
+
+def _substituto(b, i, ofi, pro, ref):
+    """Onde o item passa a ser buscado, entre as bases marcadas: (base, código) ou None.
+    Próprias: o mesmo código do SIENGE, ou a composição feita a partir do item oficial; depois a mesma descrição e unidade.
+    Oficiais: a composição oficial de onde a própria saiu; depois a mesma descrição e unidade no mês do orçamento."""
+    import proprias
+    a = proprias.acervo()
+    servico = i['tipo'] == 'servico'
+    tabela = a['comps'] if servico else a['insumos']
+    cod_de = proprias.cod_comp if servico else proprias.cod_ins
+    origem = None
+    if i['base'] == proprias.BASE:
+        try:
+            origem = tabela.get(proprias.id_de(i['codigo'], 'P' if servico else 'I'))
+        except HTTPException:
+            origem = None
+    cand = [x for x in tabela.values() if (x.get('base_id') or 1) in pro]
+    ordem = {bid: k for k, bid in enumerate(pro)}
+    cand.sort(key=lambda x: (ordem.get(x.get('base_id') or 1, 99), x['id']))
+    if origem and origem.get('codigo_origem'):
+        for x in cand:
+            if x.get('codigo_origem') == origem['codigo_origem']:
+                return proprias.BASE, cod_de(x['id'])
+    if servico and i['base'] in OFICIAIS:
+        for x in cand:
+            if x.get('origem_base') == i['base'] and str(x.get('origem_codigo') or '').lstrip('0') == str(i['codigo']).lstrip('0'):
+                return proprias.BASE, cod_de(x['id'])
+    chave = _chave_desc(i['descricao'], i['unidade'])
+    for x in cand:
+        if _chave_desc(x['descricao'], x['unidade']) == chave:
+            return proprias.BASE, cod_de(x['id'])
+    if servico and origem and origem.get('origem_base') in ofi and origem.get('origem_codigo'):
+        return origem['origem_base'], origem['origem_codigo']
+    for base in ofi:
+        m = mes_para_base(b, base, ref)
+        sql = ('SELECT codigo, descricao, unidade FROM servico WHERE base = ? AND referencia = ? AND lower(unidade) = lower(?)' if servico else
+               'SELECT codigo, descricao, unidade FROM insumo WHERE base = ? AND referencia = ? AND lower(unidade) = lower(?)')
+        for r in b.execute(sql, (base, m, i['unidade'] or '')).fetchall():
+            if _chave_desc(r['descricao'], r['unidade']) == chave:
+                return base, r['codigo']
+    return None
+
+
+@router.post('/orcamentos/{oid}/bases')
+def trocar_bases(oid: int, d: TrocaBases):
+    """Grava as bases vigentes do orçamento. Os itens que vêm de uma base desmarcada são procurados nas bases marcadas
+    (veja `_substituto`) e passam a vir de lá, com o preço de lá; os que não forem achados ficam como estão.
+    Com `simular`, só diz o que mudaria."""
+    import proprias
+    marcadas = [x.strip() for x in (d.bases or '').split(',') if x.strip()]
+    ofi = [x for x in marcadas if x in OFICIAIS]
+    pro = [int(x[1:]) for x in marcadas if x[:1] == 'P' and x[1:].isdigit()]
+    with orc() as c:
+        o = calcular(c, oid)
+    trocas, faltam = [], []
+    if marcadas:
+        a = proprias.acervo()
+        with _base_conn() as b:
+            for e in o['etapas']:
+                for i in e['itens']:
+                    if i['base'] == proprias.BASE:
+                        try:
+                            x = (a['comps'] if i['tipo'] == 'servico' else a['insumos']).get(proprias.id_de(i['codigo'], 'P' if i['tipo'] == 'servico' else 'I'))
+                        except HTTPException:
+                            x = None
+                        if x and (x.get('base_id') or 1) in pro:
+                            continue
+                    elif i['base'] in ofi:
+                        continue
+                    de = {'numero': i['numero'], 'descricao': i['descricao'], 'base': i['base'], 'codigo': i['codigo'],
+                          'codigo_exib': _exib(i['base'], i['codigo']), 'base_nome': i.get('base_nome') or i['base']}
+                    alvo = _substituto(b, i, ofi, pro, o['referencia'])
+                    p = preco_na_base(i['tipo'], alvo[0], alvo[1], o['referencia']) if alvo else None
+                    if not p or p['preco'] is None:
+                        faltam.append(de)
+                        continue
+                    trocas.append(de | {'id': i['id'], 'para_base': alvo[0], 'para_codigo': p['codigo'], 'para_exib': _exib(alvo[0], p['codigo']),
+                                        'para_base_nome': proprias.base_do_codigo(p['codigo']) if alvo[0] == proprias.BASE else alvo[0],
+                                        'para_descricao': p['descricao'], 'para_unidade': p['unidade'], 'preco': p['preco'], 'referencia': p['referencia']})
+    if d.simular:
+        return {'trocas': trocas, 'faltam': faltam}
+    with orc() as c:
+        for t in trocas:
+            c.execute('UPDATE item SET base = ?, codigo = ?, descricao = ?, unidade = ?, custo_unit = ?, referencia = ? WHERE id = ?',
+                      (t['para_base'], t['para_codigo'], t['para_descricao'], t['para_unidade'], t['preco'], t['referencia'], t['id']))
+        c.execute('UPDATE orcamento SET bases = ?, atualizado_em = ? WHERE id = ?', (','.join(marcadas), agora(), oid))
+        return calcular(c, oid) | {'trocas': trocas, 'faltam': faltam}
+
+
 @router.patch('/itens/{iid}')
 def editar_item(iid: int, d: EdicaoItem):
     with orc() as c:

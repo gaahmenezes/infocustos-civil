@@ -2621,3 +2621,12 @@ tr.linha-encargo td.total { font-style: normal; }
 .prop-insumos .cod .codigo-base, .prop-insumos .cod a { white-space: nowrap; }
 .prop-insumos .prop-orig { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
 @media (max-width: 900px) { .prop-insumos { table-layout: auto; } .prop-insumos .c-cod, .prop-insumos .c-tipo, .prop-insumos .c-fonte { width: auto; } }
+
+/* bases vigentes: aviso antes de salvar, com os itens que trocam de base */
+.orc-bases-salvar { flex-basis: 100%; margin-top: 10px; padding: 12px 14px; border: 1px solid var(--linha); border-left: 3px solid var(--marca, #F2B705); border-radius: var(--raio); background: var(--superficie); font-size: 13px; }
+.orc-bases-salvar p { margin: 0 0 8px; }
+.orc-bases-salvar ul { margin: 6px 0 8px; padding-left: 18px; max-height: 220px; overflow: auto; }
+.orc-bases-salvar li { margin: 2px 0; }
+.orc-bases-salvar i { font-style: normal; font-size: 11px; color: var(--tinta-3); text-transform: uppercase; }
+.orc-bases-salvar summary { cursor: pointer; font-weight: 600; }
+.orc-bases-acoes { display: flex; gap: 8px; margin-top: 8px; }

@@ -417,3 +417,34 @@ def test_numero_do_item_proprio_segue_o_sienge_dentro_de_cada_base():
     m2 = c.get('/api/proprias/codigos').json()
     nums = sorted(v[0] for v in m2.values() if v[1] == copia['nome'])
     assert nums == ['I0001', 'I0002', 'I0003', 'I0004', 'P0007']  # a cópia mantém os números da original
+
+
+def test_trocar_bases_do_orcamento_busca_os_itens_nas_bases_marcadas():
+    a = c.post('/api/proprias/bases', json={'nome': 'Troca A'}).json()['id']
+    ins = c.post('/api/proprias/insumos', json={'descricao': 'Bloco troca', 'unidade': 'un', 'preco': 2.0, 'base_id': a}).json()['codigo']
+    sozinho = c.post('/api/proprias/insumos', json={'descricao': 'Só na base A', 'unidade': 'un', 'preco': 1.0, 'base_id': a}).json()['codigo']
+    b = c.post(f'/api/proprias/bases/{a}/duplicar').json()['id']
+    c.delete(f"/api/proprias/insumos/{[x for x in c.get('/api/proprias', params={'base_id': b}).json()['insumos'] if x['descricao'] == 'Só na base A'][0]['codigo']}")
+    copia = [x for x in c.get('/api/proprias', params={'base_id': b}).json()['insumos'] if x['descricao'] == 'Bloco troca'][0]['codigo']
+    c.patch(f'/api/proprias/insumos/{copia}', json={'preco': 5.0})
+    # composição própria feita a partir de uma da SINAPI, na base B
+    feita = c.post('/api/proprias/copiar/SINAPI/88316', params={'base_id': b}).json()
+    if feita.get('base_id') != b:
+        c.patch(f"/api/proprias/composicoes/{feita['codigo']}", json={'base_id': b})
+    o = c.post('/api/orcamentos', json={'nome': 'Troca de bases', 'bdi': 0}).json()
+    et = c.post(f"/api/orcamentos/{o['id']}/etapas", json={'titulo': 'X'}).json()['etapas'][0]['id']
+    for tipo, base, cod in [('insumo', 'PROPRIA', ins), ('insumo', 'PROPRIA', sozinho), ('servico', 'SINAPI', '88316')]:
+        assert c.post(f"/api/orcamentos/{o['id']}/itens", json={'etapa_id': et, 'tipo': tipo, 'base': base, 'codigo': cod, 'quantidade': 10}).status_code == 201
+    sim = c.post(f"/api/orcamentos/{o['id']}/bases", json={'bases': f'P{b}', 'simular': True}).json()
+    assert {(t['codigo'], t['para_codigo']) for t in sim['trocas']} >= {(ins, copia)}
+    assert [f['codigo'] for f in sim['faltam']] == [sozinho]
+    itens = lambda r: {i['descricao']: i for e in r['etapas'] for i in e['itens']}
+    assert itens(c.get(f"/api/orcamentos/{o['id']}").json())['Bloco troca']['codigo'] == ins  # simular não grava
+    r = c.post(f"/api/orcamentos/{o['id']}/bases", json={'bases': f'P{b}'}).json()
+    assert r['bases'] == f'P{b}'
+    it = itens(r)
+    assert it['Bloco troca']['codigo'] == copia and it['Bloco troca']['custo_unit'] == 5.0  # o preço da base marcada
+    assert it['Só na base A']['codigo'] == sozinho                                        # não achado: fica como está
+    sinapi = [i for i in it.values() if i['base'] == 'SINAPI']
+    proprio = [i for i in it.values() if i['base'] == 'PROPRIA' and i['tipo'] == 'servico']
+    assert not sinapi and proprio and proprio[0]['codigo'] == feita['codigo']             # a composição feita a partir da SINAPI
