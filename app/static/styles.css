@@ -2894,3 +2894,19 @@ td.nada::before { display: block; margin: 0 auto 8px; }
 body.arrastando-algo, body.arrastando-algo * { cursor: grabbing !important; }
 tr.arrastando { opacity: 1; position: relative; z-index: 3; box-shadow: var(--sombra-2); }
 tr.arrastando td { opacity: 1; background: var(--superficie-3, var(--superficie)) !important; }
+
+/* ===================== troca de área sem piscada ===================== */
+/* A tela nova começava transparente (opacidade 0) logo depois da antiga sumir: um ou dois quadros ficavam vazios e o olho
+   lia isso como uma piscada. Agora ela já entra visível e só desliza 4 px; a sequência dos cartões parte de 55% de opacidade. */
+@keyframes entra-tela { from { transform: translateY(4px); } }
+@keyframes entra-item { from { opacity: 0.55; transform: translateY(6px); } }
+@media (prefers-reduced-motion: no-preference) {
+  .pagina, .ficha, .painel-grade { animation: entra-tela var(--t-medio) var(--suave) both; }
+  html.chegando :is(.orc-lista, .prop-lista, #lista) > li,
+  html.chegando #pi-numeros > .pi-num,
+  html.chegando .painel-grade > * { animation-name: entra-item; }
+}
+/* o conteúdo novo ao trocar de tela também entra visível (antes partia do transparente e deixava a página vazia por um instante) */
+@media (prefers-reduced-motion: no-preference) {
+  #detalhe[data-entrada] > * { animation: entra-tela var(--t-entrada) var(--suave) both; }
+}

@@ -98,7 +98,9 @@ function esqueletoTabela(n = 10) {
 }
 // só mostra o esqueleto se a resposta demorar: carregamento rápido não pisca
 function comEsqueleto(alvo, html, espera = 140) {
-  const t = setTimeout(() => { alvo.innerHTML = html; }, espera);
+  // se a pessoa já foi para outra tela, o esqueleto desta não pinta por cima da nova
+  const tela = location.hash;
+  const t = setTimeout(() => { if (location.hash === tela) alvo.innerHTML = html; }, espera);
   return () => clearTimeout(t);
 }
 

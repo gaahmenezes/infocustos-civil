@@ -463,7 +463,7 @@ async function desenharInicio() {
 const semMovimento = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 function transicao(fn) {
   // troca de estado com a View Transitions do navegador; sem suporte (ou sem movimento), troca direto
-  if (!document.startViewTransition || semMovimento() || document.hidden) { fn(); return Promise.resolve(); }
+  if (!document.startViewTransition || semMovimento() || document.hidden || trocandoArea) { fn(); return Promise.resolve(); }
   // uma transição nova cancela a anterior; o navegador avisa com promessas rejeitadas, que aqui são esperadas
   const t = document.startViewTransition(fn);
   t.ready.catch(() => {}); t.updateCallbackDone.catch(() => {});
@@ -669,7 +669,21 @@ function chegada(tela) {
   html.classList.add('chegando'); clearTimeout(chegadaFim);
   chegadaFim = setTimeout(() => html.classList.remove('chegando'), 900);
 }
-async function rota() {
+// Troca de área (Consulta, Orçamentos, Bases próprias…): a tela antiga fica parada até a nova estar desenhada e as duas se
+// fundem. Antes a antiga sumia na hora e a nova só aparecia quando os dados chegavam: no meio, a página ficava vazia (a "piscada").
+// No máximo meio segundo de espera; se o servidor demorar mais, a troca segue e o esqueleto de carregamento aparece como antes.
+var areaAtual = null, trocandoArea = false;  // var: transicao() lê trocandoArea e pode rodar antes desta linha
+function rota() {
+  const area = (location.hash.match(/^#\/([a-z]+)/) || [, 'consulta'])[1];
+  const trocou = areaAtual !== null && area !== areaAtual;
+  areaAtual = area;
+  if (!trocou || !document.startViewTransition || semMovimento() || document.hidden) return rotaDesenhar();
+  trocandoArea = true;  // dentro da troca, as transições menores (estado da busca, ficha) não abrem outra: a do navegador cancelaria esta
+  const t = document.startViewTransition(() => Promise.race([Promise.resolve(rotaDesenhar()).catch(() => {}), new Promise((ok) => setTimeout(ok, 500))]));
+  t.ready.catch(() => {}); t.updateCallbackDone.catch(() => {}).finally(() => { trocandoArea = false; }); t.finished.catch(() => {});
+  return t.updateCallbackDone;
+}
+async function rotaDesenhar() {
   const emOrc = /^#\/orcamento/.test(location.hash);
   const emVar = /^#\/comparativo/.test(location.hash);
   const emEnc = /^#\/encargos/.test(location.hash);
@@ -690,12 +704,12 @@ async function rota() {
   if (emAp) { aplicarEstado(); window.desenharBandeja && window.desenharBandeja(); window.desenharApresentacao(); window.scrollTo(0, 0); return; }
   aplicarEstado();
   window.desenharBandeja && window.desenharBandeja();
-  if (emCmp) { document.body.classList.remove('ver-detalhe'); window.desenharComparar(lerRotaComparar()); return; }
-  if (emOrc) { window.rotaOrcamento && window.rotaOrcamento(); return; }
-  if (emVar) { desenharComparativo(); return; }
-  if (emEnc) { desenharEncargos(); return; }
-  if (emImp) { window.rotaImportar && window.rotaImportar(); return; }
-  if (emProp) { window.rotaProprias && window.rotaProprias(); return; }
+  if (emCmp) { document.body.classList.remove('ver-detalhe'); return window.desenharComparar(lerRotaComparar()); }
+  if (emOrc) return window.rotaOrcamento && window.rotaOrcamento();
+  if (emVar) return desenharComparativo();
+  if (emEnc) return desenharEncargos();
+  if (emImp) return window.rotaImportar && window.rotaImportar();
+  if (emProp) return window.rotaProprias && window.rotaProprias();
   const m = location.hash.match(/^#\/(composicao|insumo)\/(ORSE|SINAPI|SICRO|PROPRIA)\/(\w+)/);
   if (!m) {
     estado.atual = null;
