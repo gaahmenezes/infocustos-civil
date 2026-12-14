@@ -2760,3 +2760,21 @@ a.cartao:hover, .cartao.clicavel:hover, .pi-num:is(a):hover { box-shadow: var(--
 }
 /* a busca grande da tela inicial também mostra o anel (antes perdia para a sombra de destaque) */
 .busca input:focus-visible, body.ocioso .busca input:focus-visible { border-color: var(--foco); box-shadow: var(--sombra-foco), var(--sombra-1); }
+
+/* ===================== movimento: entrada em sequência ao chegar numa tela ===================== */
+/* só na chegada (classe "chegando" dura menos de 1 s); no máximo 8 passos de 30 ms, então a lista inteira entra em menos de 0,6 s */
+@media (prefers-reduced-motion: no-preference) {
+  html.chegando :is(.orc-lista, .prop-lista, #lista) > li,
+  html.chegando #pi-numeros > .pi-num,
+  html.chegando .painel-grade > * { animation: entrar var(--t-entrada) var(--suave) both; }
+  html.chegando :is(.orc-lista, .prop-lista, #lista) > li:nth-child(2), html.chegando :is(#pi-numeros, .painel-grade) > :nth-child(2) { animation-delay: 30ms; }
+  html.chegando :is(.orc-lista, .prop-lista, #lista) > li:nth-child(3), html.chegando :is(#pi-numeros, .painel-grade) > :nth-child(3) { animation-delay: 60ms; }
+  html.chegando :is(.orc-lista, .prop-lista, #lista) > li:nth-child(4), html.chegando :is(#pi-numeros, .painel-grade) > :nth-child(4) { animation-delay: 90ms; }
+  html.chegando :is(.orc-lista, .prop-lista, #lista) > li:nth-child(5) { animation-delay: 120ms; }
+  html.chegando :is(.orc-lista, .prop-lista, #lista) > li:nth-child(6) { animation-delay: 150ms; }
+  html.chegando :is(.orc-lista, .prop-lista, #lista) > li:nth-child(7) { animation-delay: 180ms; }
+  html.chegando :is(.orc-lista, .prop-lista, #lista) > li:nth-child(n+8) { animation-delay: 210ms; }
+  /* menus abrem a partir do botão, em vez de só aparecer */
+  .menu[open] > .menu-lista { transform-origin: top right; animation: menu-abre var(--t-rapido) var(--suave) both; }
+}
+@keyframes menu-abre { from { opacity: 0; transform: translateY(-4px) scale(0.97); } }

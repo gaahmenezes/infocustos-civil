@@ -660,6 +660,15 @@ function abrir(tipo, base, codigo) {
   if (location.hash !== h) location.hash = h; else rota();
 }
 
+// entrada em sequência: cartões e listas surgem um após o outro só quando se chega a outra tela (filtrar ou editar não repete)
+let ultimaTela = null, chegadaFim = 0;
+function chegada(tela) {
+  if (tela === ultimaTela || semMovimento()) { ultimaTela = tela; return; }
+  ultimaTela = tela;
+  const html = document.documentElement;
+  html.classList.add('chegando'); clearTimeout(chegadaFim);
+  chegadaFim = setTimeout(() => html.classList.remove('chegando'), 900);
+}
 async function rota() {
   const emOrc = /^#\/orcamento/.test(location.hash);
   const emVar = /^#\/comparativo/.test(location.hash);
@@ -676,6 +685,7 @@ async function rota() {
   document.body.dataset.aba = aba;
   document.querySelectorAll('.abas a, .nav-baixo a').forEach((a) => a.setAttribute('aria-current', String(a.dataset.aba === aba)));
   moverIndicador();
+  chegada(location.hash.split('/').slice(0, 2).join('/'));
   if (aba !== 'consulta' || emCmp) estado.atual = null;
   if (emAp) { aplicarEstado(); window.desenharBandeja && window.desenharBandeja(); window.desenharApresentacao(); window.scrollTo(0, 0); return; }
   aplicarEstado();
