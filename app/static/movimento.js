@@ -104,3 +104,19 @@ function comEsqueleto(alvo, html, espera = 140) {
 
 // ---------- visto animado nos avisos de sucesso ----------
 const VISTO = '<svg class="visto" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M7.5 12.5 10.5 15.5 16.5 9" /></svg>';
+
+// ---------- cabeçalho de tabela "colado": quando a tabela passa por baixo dele, ganha uma sombra leve ----------
+// Só aparência: marca a classe cabeca-colada no thead que está grudado no topo.
+(function () {
+  let pendente = false;
+  const conferir = () => {
+    pendente = false;
+    const topo = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--topo')) || 62;
+    document.querySelectorAll('table > thead').forEach((h) => {
+      const th = h.querySelector('th'); if (!th || getComputedStyle(th).position !== 'sticky') { h.classList.remove('cabeca-colada'); return; }
+      const t = h.parentElement.getBoundingClientRect();
+      h.classList.toggle('cabeca-colada', t.top < topo - 1 && t.bottom > topo + 60);
+    });
+  };
+  window.addEventListener('scroll', () => { if (!pendente) { pendente = true; requestAnimationFrame(conferir); } }, { passive: true });
+})();
