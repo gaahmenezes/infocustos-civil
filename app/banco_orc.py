@@ -87,6 +87,7 @@ COLUNAS_NOVAS = (('orcamento', 'sem_complementares', 'INTEGER NOT NULL DEFAULT 0
                  ('etapa', 'pai_id', 'INTEGER REFERENCES etapa(id) ON DELETE CASCADE'),
                  # cada item próprio pertence a uma base; código de origem = o código do item no sistema de onde veio (SIENGE...)
                  ('composicao_propria', 'base_id', 'INTEGER NOT NULL DEFAULT 1'),
+                 ('base_propria', 'encargo_base_id', 'INTEGER'),  # base de encargos da empresa que vale para todas as composições da base
                  ('composicao_propria', 'codigo_origem', "TEXT DEFAULT ''"),
                  ('insumo_proprio', 'base_id', 'INTEGER NOT NULL DEFAULT 1'),
                  ('insumo_proprio', 'codigo_origem', "TEXT DEFAULT ''"),

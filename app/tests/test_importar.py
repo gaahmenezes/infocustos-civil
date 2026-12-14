@@ -464,3 +464,40 @@ def test_atualizar_precos_na_mesma_data_base_traz_o_custo_novo_do_item_proprio()
     assert (x['custo_unit_antes'], x['custo_unit_depois'], x['tipo']) == (10.0, 12.5, 'insumo') and sim['total_depois'] == 37.5
     n = c.post(f"/api/orcamentos/{o['id']}/atualizar", params={'referencia': o['referencia']}).json()
     assert n['total'] == 37.5 and n['referencia'] == o['referencia']
+
+
+def test_ligar_base_propria_inteira_aos_encargos_da_empresa():
+    bid = c.post('/api/proprias/bases', json={'nome': 'Base para encargos'}).json()['id']
+    k1 = c.post('/api/proprias/composicoes', json={'descricao': 'Alvenaria E', 'unidade': 'm2', 'base_id': bid}).json()['codigo']
+    c.post(f'/api/proprias/composicoes/{k1}/itens', json={'tipo': 'servico', 'base': 'SINAPI', 'codigo': '88316', 'qtd': 1})
+    k2 = c.post('/api/proprias/composicoes', json={'descricao': 'Reboco E', 'unidade': 'm2', 'base_id': bid}).json()['codigo']
+    c.post(f'/api/proprias/composicoes/{k2}/itens', json={'tipo': 'servico', 'base': 'SINAPI', 'codigo': '88316', 'qtd': 0.5})
+    antes = c.get(f'/api/proprias/composicoes/{k1}').json()['custo_total']
+    enc = c.post('/api/bases-encargos', json={'nome': 'Encargos teste', 'modelo': 'cehop'}).json()['id']
+
+    sim = c.post(f'/api/proprias/bases/{bid}/encargos', json={'encargo_base_id': enc, 'simular': True})
+    assert sim.status_code == 200, sim.text
+    s = sim.json()
+    assert s['composicoes'] == 2 and s['encargo_base_nome'] == 'Encargos teste'
+    assert c.get(f'/api/proprias/composicoes/{k1}').json()['custo_total'] == antes  # simular não grava
+
+    r = c.post(f'/api/proprias/bases/{bid}/encargos', json={'encargo_base_id': enc}).json()
+    f = c.get(f'/api/proprias/composicoes/{k1}').json()
+    assert f['encargos_modo'] == 'empresa' and f['encargo_base_id'] == enc
+    if r['mudam']:  # o custo depois de ligar é o que a conferência mostrou
+        m = {x['codigo']: x for x in r['mudam']}
+        assert k1 not in m or abs(m[k1]['depois'] - f['custo_total']) < 0.01
+    b = next(x for x in c.get('/api/proprias/bases').json() if x['id'] == bid)
+    assert b['encargo_base_id'] == enc and b['encargo_base_nome'] == 'Encargos teste'
+
+    # composição criada depois já entra ligada; a cópia da base também
+    k3 = c.post('/api/proprias/composicoes', json={'descricao': 'Piso E', 'unidade': 'm2', 'base_id': bid}).json()['codigo']
+    f3 = c.get(f'/api/proprias/composicoes/{k3}').json()
+    assert f3['encargos_modo'] == 'empresa' and f3['encargo_base_id'] == enc
+    copia = c.post(f'/api/proprias/bases/{bid}/duplicar').json()
+    assert next(x for x in c.get('/api/proprias/bases').json() if x['id'] == copia['id'])['encargo_base_id'] == enc
+
+    # desligar: as composições voltam aos encargos das bases oficiais
+    c.post(f'/api/proprias/bases/{bid}/encargos', json={'encargo_base_id': 0})
+    f = c.get(f'/api/proprias/composicoes/{k1}').json()
+    assert f['encargos_modo'] == 'base' and f['custo_total'] == antes

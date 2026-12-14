@@ -2634,3 +2634,6 @@ tr.linha-encargo td.total { font-style: normal; }
 /* atualizar preços: tabela do que muda antes de gravar */
 .precos-muda { margin: 8px 0 10px; font-size: 13px; }
 .precos-muda td.sobe { color: var(--perigo); } .precos-muda td.desce { color: var(--ok, #1B8A5A); }
+
+.prop-base-enc { margin: 6px 0 0; font-size: .9rem; color: var(--texto-2, inherit); }
+#prop-base-enc label { display: flex; flex-direction: column; gap: 4px; max-width: 560px; margin: 8px 0; }

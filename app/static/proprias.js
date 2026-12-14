@@ -62,10 +62,12 @@ async function desenharListaProprias() {
     <header class="pag-cab"><div class="prop-ident">
       <label class="prop-base-rot" for="prop-base-nome">Nome da base <span>aparece nas etiquetas dos itens, na busca e nos relatórios · clique para alterar</span></label>
       <input class="orc-nome" id="prop-base-nome" value="${esc(base.nome)}" maxlength="40" aria-label="Nome da base própria" data-base-id="${base.id}">
-      <p class="sub">Composições com itens de qualquer base (ORSE, SINAPI, SICRO) ou próprios. O custo é recalculado com a data-base de cada base, escolhida no topo.</p></div>
+      <p class="sub">Composições com itens de qualquer base (ORSE, SINAPI, SICRO) ou próprios. O custo é recalculado com a data-base de cada base, escolhida no topo.</p>
+      ${base.encargo_base_id ? `<p class="prop-base-enc">Encargos de <b>${esc(base.encargo_base_nome || 'base de encargos')}</b> em todas as composições desta base · <a href="#/encargos/${base.encargo_base_id}">editar os encargos</a></p>` : ''}</div>
       <div class="acoes"><a class="botao" href="#/importar">Importar arquivo</a><button type="button" class="botao" data-novo-insumo>Novo insumo</button><button type="button" class="botao primario" data-nova-propria>Nova composição</button>
-        ${menu('Mais', ['<button type="button" role="menuitem" data-prop-base-duplicar>Duplicar esta base</button>',
+        ${menu('Mais', ['<button type="button" role="menuitem" data-prop-base-encargos>Encargos da base…</button>', '<button type="button" role="menuitem" data-prop-base-duplicar>Duplicar esta base</button>',
           ...(bases.length > 1 ? ['<button type="button" role="menuitem" class="perigo" data-prop-base-excluir>Excluir esta base</button>'] : [])])}</div></header>
+    <div class="mudar-mes" id="prop-base-enc" hidden></div>
     <div class="prop-barra">${seg}<p class="prop-datas">Preços com ${esc(gruposDeData().map((x) => `${juntar(x.bases)} de ${nomeRef(x.mes)}`).join(' · '))}</p></div>
     <section class="${PROP.aba === 'composicoes' ? '' : 'oculto'}" data-prop-painel="composicoes">${cartoes}</section>
     <section class="ficha ${PROP.aba === 'insumos' ? '' : 'oculto'}" data-prop-painel="insumos">${tabela}</section>
@@ -234,13 +236,57 @@ function blocoPreco(c) {
   </section>`;
 }
 
+// ---------- encargos da base inteira: todas as composições usam a mesma base de encargos da empresa ----------
+async function encargosDaBase() {
+  const b = basesProprias().find((x) => x.id === PROP.base), caixa = $('#prop-base-enc'); if (!b || !caixa) return;
+  const fechar = () => { caixa.hidden = true; caixa.innerHTML = ''; };
+  const bases = await basesEncargos(true);
+  caixa.hidden = false;
+  caixa.innerHTML = `<p><b>Encargos da base "${esc(b.nome)}"</b>. Escolha a base de encargos da empresa que vale para todas as ${b.composicoes} composições desta base, inclusive as que forem criadas ou importadas depois.</p>
+    <label>Base de encargos <select id="prop-base-enc-sel"><option value="0">Nenhuma: cada composição escolhe os seus encargos</option>
+      ${bases.map((x) => `<option value="${x.id}"${x.id === b.encargo_base_id ? ' selected' : ''}>${esc(x.nome)} (horistas ${num2.format(x.total_horista)}%, mensalistas ${num2.format(x.total_mensalista)}%)</option>`).join('')}</select></label>
+    ${bases.length ? '' : '<p class="sub">Nenhuma base de encargos ainda: crie uma na aba Encargos sociais.</p>'}
+    <div id="prop-base-enc-conf"></div>
+    <div class="acoes"><span id="prop-base-enc-acao"></span><button type="button" class="botao" id="prop-base-enc-fechar">Cancelar</button></div>`;
+  caixa.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  $('#prop-base-enc-fechar').addEventListener('click', fechar);
+  const sel = $('#prop-base-enc-sel'), conf = $('#prop-base-enc-conf');
+  const conferir = async () => {
+    const alvo = Number(sel.value);
+    $('#prop-base-enc-acao').innerHTML = '';
+    if (alvo === (b.encargo_base_id || 0)) { conf.innerHTML = '<p class="sub">É a escolha atual desta base.</p>'; return; }
+    conf.innerHTML = '<p class="carregando">Calculando o custo das composições…</p>';
+    let r;
+    try { r = await req(`/api/proprias/bases/${b.id}/encargos`, 'POST', { encargo_base_id: alvo, simular: true }); } catch (err) { conf.innerHTML = `<p>${esc(err.message)}</p>`; return; }
+    const linha = (x) => `<tr><td>${codLink('servico', 'PROPRIA', x.codigo)} ${esc((x.descricao || '').slice(0, 80))}</td><td class="num">${brl.format(x.antes)}</td><td class="num">${brl.format(x.depois)}</td>
+      <td class="num ${x.depois > x.antes ? 'sobe' : 'desce'}">${x.antes ? `${x.depois > x.antes ? '+' : ''}${num2.format((x.depois / x.antes - 1) * 100)}%` : '—'}</td></tr>`;
+    conf.innerHTML = `<p>${alvo ? `Todas as composições passam a usar os encargos de <b>${esc(r.encargo_base_nome)}</b> (cada uma mantém horista ou mensalista).` : 'As composições que seguiam a base voltam aos encargos como vêm nas bases oficiais.'}
+      ${r.mudam.length ? `<b>${r.mudam.length} de ${r.composicoes}</b> mudam de custo:` : 'Nenhuma composição muda de custo.'}</p>
+      ${r.mudam.length ? `<div class="tabela-rola"><table class="planilha precos-muda"><thead><tr><th>Composição</th><th class="num">Custo hoje</th><th class="num">Custo depois</th><th class="num">Variação</th></tr></thead>
+        <tbody>${r.mudam.slice(0, 200).map(linha).join('')}</tbody></table></div>${r.mudam.length > 200 ? `<p class="sub">E mais ${r.mudam.length - 200}.</p>` : ''}` : ''}
+      <p class="sub">Os encargos complementares (alimentação, transporte, EPI) embutidos nos itens das bases saem do custo; para mantê-los, informe-os em "Outros encargos" de cada composição. Os orçamentos não mudam sozinhos: eles mostram o aviso de preço desatualizado, e você atualiza quando quiser.</p>`;
+    $('#prop-base-enc-acao').innerHTML = `<button type="button" class="botao primario" id="prop-base-enc-ok">${alvo ? 'Ligar a base' : 'Desligar'}</button>`;
+    $('#prop-base-enc-ok').addEventListener('click', async () => {
+      try {
+        await req(`/api/proprias/bases/${b.id}/encargos`, 'POST', { encargo_base_id: alvo });
+        await recarregarBases(); await window.rotaProprias();
+        avisar(`${VISTO}${alvo ? `A base "${esc(b.nome)}" agora usa os encargos de ${esc(r.encargo_base_nome)}.` : `A base "${esc(b.nome)}" não está mais ligada a uma base de encargos.`}`);
+      } catch (err) { avisar(esc(err.message)); }
+    });
+  };
+  sel.addEventListener('change', conferir);
+  if (!b.encargo_base_id && bases.length === 1) { sel.value = String(bases[0].id); conferir(); }
+}
+
 // ---------- encargos: como vêm nas bases, ou os da empresa (tira os das bases e aplica os informados) ----------
 function blocoEncargos(c) {
+  const lig = basesProprias().find((x) => x.id === c.base_id && x.encargo_base_id);
   const e = c.encargos, emp = !!e, extras = (c.encargos_extra || []).concat([{ descricao: '', tipo: 'pct', valor: 0 }]);
   const linha = (rot, v, cls = '') => `<tr class="${cls}"><td>${rot}</td><td class="num">${v}</td></tr>`;
   return `<section class="prop-enc" aria-label="Encargos da composição">
     <div class="prop-preco-cab"><h3>Encargos</h3>
-      <label>Encargos <select id="prop-enc-modo"><option value="base"${emp ? '' : ' selected'}>Como vêm nas bases</option><option value="empresa"${emp ? ' selected' : ''}>Da empresa (informados)</option></select></label></div>
+      <label>Encargos <select id="prop-enc-modo"${lig ? ' disabled' : ''}><option value="base"${emp ? '' : ' selected'}>Como vêm nas bases</option><option value="empresa"${emp ? ' selected' : ''}>Da empresa (informados)</option></select></label></div>
+    ${lig ? `<p class="sub prop-base-enc">Esta base usa os encargos de <b>${esc(lig.encargo_base_nome || '')}</b> em todas as composições. Aqui você escolhe só horistas ou mensalistas; para mudar a base, use <b>Mais → Encargos da base</b> em Bases próprias.</p>` : ''}
     ${emp ? `<div class="prop-enc-grade">
       <div class="prop-enc-campos">
         <div class="prop-enc-social">
@@ -280,9 +326,10 @@ function ligarEncargos(c, refazer) {
   sel.addEventListener('change', () => refazer({ encargos_modo: sel.value }));
   const eb = $('#prop-enc-base');
   if (eb) {
-    basesEncargos(true).then((bases) => {  // as opções vêm das bases de encargos da empresa
-      const atual = eb.value;
-      eb.innerHTML = `<option value="">Digitar o percentual</option>${bases.map((b) => ['horista', 'mensalista'].map((t) =>
+    const lig = basesProprias().find((x) => x.id === c.base_id && x.encargo_base_id);
+    basesEncargos(true).then((todas) => {  // as opções vêm das bases de encargos da empresa (só a da base, se ela estiver ligada)
+      const atual = eb.value, bases = lig ? todas.filter((b) => b.id === lig.encargo_base_id) : todas;
+      eb.innerHTML = `${lig ? '' : '<option value="">Digitar o percentual</option>'}${bases.map((b) => ['horista', 'mensalista'].map((t) =>
         `<option value="${b.id}:${t}"${atual === `${b.id}:${t}` ? ' selected' : ''}>${esc(b.nome)}, ${t === 'horista' ? 'horistas' : 'mensalistas'} (${num2.format(b[`total_${t}`])}%)</option>`).join('')).join('')}`;
       if (!bases.length) eb.insertAdjacentHTML('beforeend', '<option value="" disabled>Nenhuma base de encargos: crie uma na aba Encargos sociais</option>');
     });
@@ -468,6 +515,7 @@ document.addEventListener('click', async (e) => {
     } catch (err) { avisar(esc(err.message)); }
     return;
   }
+  if (e.target.closest('[data-prop-base-encargos]')) { const m = e.target.closest('details'); if (m) m.open = false; encargosDaBase(); return; }
   if (e.target.closest('[data-prop-base-duplicar]')) {
     const b = basesProprias().find((x) => x.id === PROP.base); if (!b) return;
     try {
