@@ -45,7 +45,7 @@ async function desenharListaProprias() {
     <button type="button" role="radio" data-v="insumos" aria-checked="${PROP.aba === 'insumos'}">Insumos próprios <span class="n">${insumos.length}</span></button></div>`;
   // busca e ordem em cada lista (composições no formato da Consulta, insumos na tabela)
   const barraLista = (qual, total) => `<div class="prop-filtro" data-prop-filtro="${qual}">
-      <input type="search" class="cmp-q" data-prop-q="${qual}" value="${esc(PROP.q[qual] || '')}" placeholder="Buscar ${qual === 'composicoes' ? 'composição' : 'insumo'} por nome, código, código do SIENGE ou grupo" aria-label="Buscar ${qual === 'composicoes' ? 'composições' : 'insumos'} desta base">
+      <input type="search" class="cmp-q" data-prop-q="${qual}" value="${esc(PROP.q[qual] || '')}" placeholder="Buscar ${qual === 'composicoes' ? 'composição' : 'insumo'} por nome, código ou grupo" aria-label="Buscar ${qual === 'composicoes' ? 'composições' : 'insumos'} desta base">
       <label class="ordem">Ordenar por <select data-prop-ordem="${qual}">${Object.entries(ORDENS_PROP).filter(([k]) => k !== 'recentes' || qual === 'composicoes')
         .map(([k, [n]]) => `<option value="${k}"${k === ordemDe(qual) ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
       <span class="prop-contagem" data-prop-contagem="${qual}">${total}</span></div>`;
@@ -225,7 +225,7 @@ function blocoPreco(c) {
     ${inf ? `<div class="prop-preco-grade">
       <table class="planilha prop-grupos"><thead><tr><th>Grupo de insumo</th><th class="num">Preço por ${unid(c.unidade)} (R$)</th><th class="num">%</th></tr></thead><tbody>
         ${GRUPOS_PRECO.map(([k, n, cor]) => `<tr><td><span class="pg-cor" style="--cor:var(${cor})"></span>${n}</td>
-          <td class="num"><input class="qtd prop-inf" inputmode="decimal" data-prop-inf="${k}" value="${v[k] ? num2.format(v[k]) : ''}" placeholder="0,00" aria-label="${n}: preço por ${esc(c.unidade)}"></td>
+          <td class="num"><input class="qtd prop-inf" inputmode="decimal" data-prop-inf="${k}" value="${v[k] ? num2.format(v[k]) : ''}" placeholder="0,00" aria-label="${n}: preço por ${unid(c.unidade)}"></td>
           <td class="num">${c.custo_total ? pct.format((v[k] || 0) / c.custo_total) : ''}</td></tr>`).join('')}
       </tbody><tfoot><tr><td><b>Total informado</b></td><td class="num"><b>${brl.format(c.custo_total || 0)}</b></td><td></td></tr></tfoot></table>
       <div class="prop-proposta">
@@ -301,7 +301,7 @@ function blocoEncargos(c) {
         <div class="prop-enc-extras"><span class="rot">Outros encargos <span class="sub">alimentação, transporte, EPI, ferramentas…</span></span>
           ${extras.map((x, k) => `<div class="prop-enc-extra" data-extra="${k}">
             <input data-ex="descricao" value="${esc(x.descricao)}" maxlength="120" placeholder="Descrição" aria-label="Descrição do encargo ${k + 1}">
-            <select data-ex="tipo" aria-label="Como aplicar o encargo ${k + 1}"><option value="pct"${x.tipo === 'pct' ? ' selected' : ''}>% da mão de obra</option><option value="valor"${x.tipo === 'valor' ? ' selected' : ''}>R$ por ${esc(c.unidade)}</option></select>
+            <select data-ex="tipo" aria-label="Como aplicar o encargo ${k + 1}"><option value="pct"${x.tipo === 'pct' ? ' selected' : ''}>% da mão de obra</option><option value="valor"${x.tipo === 'valor' ? ' selected' : ''}>R$ por ${unid(c.unidade)}</option></select>
             <input data-ex="valor" class="qtd" inputmode="decimal" value="${x.valor ? num2.format(x.valor) : ''}" placeholder="0,00" aria-label="Valor do encargo ${k + 1}">
             ${k < extras.length - 1 ? `<button type="button" class="mini" data-ex-tirar="${k}" aria-label="Tirar o encargo ${k + 1}">✕</button>` : '<span class="mini-vazio"></span>'}</div>`).join('')}
         </div>
@@ -313,11 +313,11 @@ function blocoEncargos(c) {
         ${linha('<b>Custo sem encargos</b>', `<b>${brl.format(e.sem_encargos)}</b>`, 'sub-total')}
         ${linha(`Mão de obra sem encargos`, brl.format(e.mo_sem_encargos), 'info')}
         ${linha(`+ Encargo social ${e.base_encargos ? `de ${esc(e.base_encargos.nome)}` : 'da empresa'} (${num2.format(e.pct_social)}%)`, brl.format(e.social), 'mais')}
-        ${e.extras.map((x) => linha(`+ ${esc(x.descricao || 'Encargo')} (${x.tipo === 'pct' ? `${num2.format(x.valor)}% da mão de obra` : `R$ por ${esc(c.unidade)}`})`, brl.format(x.custo), 'mais')).join('')}
+        ${e.extras.map((x) => linha(`+ ${esc(x.descricao || 'Encargo')} (${x.tipo === 'pct' ? `${num2.format(x.valor)}% da mão de obra` : `R$ por ${unid(c.unidade)}`})`, brl.format(x.custo), 'mais')).join('')}
       </tbody><tfoot><tr><td><b>Custo da composição</b></td><td class="num"><b>${brl.format(c.custo_total)}</b></td></tr></tfoot></table>
     </div>
     <p class="sub">Os encargos sociais e complementares embutidos nos itens das bases saem do custo (ORSE e SINAPI informam o encargo social; o SICRO não, e fica como está). Os encargos da empresa entram como mão de obra, também no orçamento.</p>`
-    : `<p class="sub prop-preco-dica">Os itens entram com os encargos que cada base já embute${c.es || c.compl ? ` (hoje <b>${brl.format(c.es || 0)}</b> de encargo social e <b>${brl.format(c.compl || 0)}</b> de complementares por ${esc(c.unidade)})` : ''}. Para aplicar os encargos compatibilizados da empresa, escolha <b>Da empresa</b>.</p>`}
+    : `<p class="sub prop-preco-dica">Os itens entram com os encargos que cada base já embute${c.es || c.compl ? ` (hoje <b>${brl.format(c.es || 0)}</b> de encargo social e <b>${brl.format(c.compl || 0)}</b> de complementares por ${unid(c.unidade)})` : ''}. Para aplicar os encargos compatibilizados da empresa, escolha <b>Da empresa</b>.</p>`}
   </section>`;
 }
 

@@ -142,7 +142,7 @@ window.htmlAneis = function (c) {
   ANEIS.total = d.total;
   return `<div class="aneis">
     <div class="an-palco"><svg class="an-svg" viewBox="0 0 ${S} ${S}" role="group" aria-label="Composição em anéis: por dentro as categorias, por fora os itens">${partes.join('')}</svg>
-      <div class="an-centro" aria-live="polite"><span class="an-rot">Custo da composição</span><b>${brl.format(d.total)}</b><span class="an-sub">por ${esc(c.unidade)}</span></div></div>
+      <div class="an-centro" aria-live="polite"><span class="an-rot">Custo da composição</span><b>${brl.format(d.total)}</b><span class="an-sub">por ${unid(c.unidade)}</span></div></div>
     <div class="an-lado"><ul class="an-leg">${lista}</ul>
       <p class="sub">Por dentro, as categorias de custo; por fora, cada item no tamanho do seu valor. Os mais salientes são composições auxiliares. Passe o mouse ou use Tab para ver cada um; clique para abrir.</p></div>
   </div>`;

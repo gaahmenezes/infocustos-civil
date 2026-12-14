@@ -413,8 +413,8 @@ async function desenharPainelInicio(orcsP) {
   num.innerHTML = [
     piNumero('Orçamentos', orcs ? int.format(orcs.length) : '—', orcs ? (orcs.length ? `mais recente: ${esc([...orcs].sort((a, b) => String(b.atualizado_em || '').localeCompare(String(a.atualizado_em || '')))[0].nome)}` : 'nenhum ainda') : 'não carregados', '#/orcamentos'),
     piNumero('Bases de preço', bs.length, bs.map((b) => `<span class="pi-mes"><i class="cb-base cb-${b}">${b}</i>${esc(curto(estado.meses[b] || (ref.bases && ref.bases[b] && ref.bases[b].atual) || ''))}</span>`).join(''), '', 'pi-bases'),
-    piNumero('Bases próprias', comps == null ? '—' : int.format(comps), comps == null ? '' : `composições e ${int.format(ins)} insumos em ${bases.length} ${bases.length === 1 ? 'base' : 'bases'}`, '#/proprias'),
-    piNumero('Encargo social', enc && enc.horista && enc.horista.total != null ? `${num2.format(enc.horista.total)}%` : '—', enc ? `horistas · ${enc.mensalista && enc.mensalista.total != null ? `${num2.format(enc.mensalista.total)}% mensalistas · ` : ''}CEHOP ${esc(curto(enc.referencia.id))}` : '', '#/encargos'),
+    piNumero('Bases próprias', comps == null ? '—' : int.format(comps), comps == null ? '' : `${comps === 1 ? 'composição' : 'composições'} e ${int.format(ins)} ${ins === 1 ? 'insumo' : 'insumos'} em ${bases.length} ${bases.length === 1 ? 'base' : 'bases'}`, '#/proprias'),
+    piNumero('Encargo social', enc && enc.horista && enc.horista.total != null ? `${num2.format(enc.horista.total)}%` : '—', enc ? `horistas · ${enc.mensalista && enc.mensalista.total != null ? `${num2.format(enc.mensalista.total)}% mensalistas` : ''}<br>CEHOP ${esc(curto(enc.referencia.id))}` : '', '#/encargos'),
   ].join('');
   const bloco = async (base) => {
     const [alta, baixa] = await Promise.all(['alta', 'baixa'].map((s) => api(`/api/comparativo?base=${base}&tipo=servico&sentido=${s}&limite=3`).catch(() => null)));
@@ -800,7 +800,7 @@ function linhaItem(i, total, nivel = 0, cor = '--tinta-2') {
   return `<tr class="${cls}"${lig}>
     <td class="cod">${exp}${i.codigo ? codLink(i.eh_servico ? 'servico' : 'insumo', i.base, i.codigo) : '<span class="sem-cod" aria-label="sem código">—</span>'}</td>
     <td class="desc">${esc(i.descricao)}${i.eh_servico && !nivel && i.grupo_aux ? '<span class="tag-aux" title="Composição auxiliar: abra o + para ver os itens dela">composição</span>' : ''}</td>
-    <td class="col-unit">${esc(i.unidade)}</td>
+    <td class="col-unit">${unid(i.unidade)}</td>
     <td class="num col-coef">${coef(i.qtd)}</td>
     <td class="num">${money(i.custo_unit)}</td>
     <td class="num total">${money(i.custo_total)}</td>
@@ -952,7 +952,7 @@ async function expandir(bt) {
     // cada composição auxiliar no mês do próprio item (numa composição própria, os itens são de bases e meses diferentes)
     const sub = await api(`/api/composicao/${bt.dataset.base}/${bt.dataset.cod}?ref=${encodeURIComponent(bt.dataset.ref || (estado.comp && estado.comp.referencia) || estado.meses[bt.dataset.base] || '')}&refs=${encodeURIComponent(refsQs())}`);
     const nivel = Number(bt.dataset.nivel);
-    const cab = `<tr class="filho" style="--nivel:${nivel}"><td class="cod"></td><td class="desc" colspan="6"><span class="rotulo-sub">Composição de ${esc(sub.codigo)}/${esc(sub.base)}, por ${esc(sub.unidade)}: ${brl.format(sub.custo_total)}</span></td></tr>`;
+    const cab = `<tr class="filho" style="--nivel:${nivel}"><td class="cod"></td><td class="desc" colspan="6"><span class="rotulo-sub">Composição de ${esc(sub.codigo)}/${esc(sub.base)}, por ${unid(sub.unidade)}: ${brl.format(sub.custo_total)}</span></td></tr>`;
     tr.insertAdjacentHTML('afterend', cab + sub.itens.map((i) => linhaItem(i, sub.custo_total, nivel)).join(''));
     bt.setAttribute('aria-expanded', 'true'); bt.textContent = '−';
   } catch (e) { avisar(esc(e.message)); }
@@ -981,7 +981,7 @@ function desenharInsumo(i) {
     <div class="ficha-linha">
       <div class="preco-grande"><span class="valor">${i.preco == null ? 'Sem preço' : grana(i.preco)}</span><span class="por">por <b class="un">${unid(i.unidade)}</b>${MARCADOR[i.marcador] !== undefined ? MARCADOR[i.marcador] : i.marcador ? ' · preço marcado com # na base' : ''}${i.fonte === 'CAIXA' && i.tipo === 'PESSOAL' ? ' · já com encargos sociais' : ''}${i.base === 'PROPRIA' ? `${i.data_preco ? ` · preço de ${esc(i.data_preco.split('-').reverse().join('/'))}` : ''}${i.fonte ? ` · ${esc(i.fonte)}` : ''}` : ''}</span></div>
       <div class="fatos">
-        ${mo ? `<div>Com encargo social de ${num2.format(estado.ref.encargo_social_horista)}%<b>${brl.format(comEnc)} por ${esc(i.unidade)}</b></div>` : ''}
+        ${mo ? `<div>Com encargo social de ${num2.format(estado.ref.encargo_social_horista)}%<b>${brl.format(comEnc)} por ${unid(i.unidade)}</b></div>` : ''}
         <div>Usado em<b>${i.usado_em.toLocaleString('pt-BR')} composições</b></div>
         <div>Data-base<b>${esc(nomeRef(i.referencia) || ref)}</b></div>
       </div>
@@ -1158,7 +1158,7 @@ async function desenharComparativo() {
   const sel = (id, valor) => `<select id="${id}">${meses.map((m) => `<option value="${esc(m.id)}"${m.id === valor ? ' selected' : ''}>${esc(m.descricao.replace(/-1$/, ''))}</option>`).join('')}</select>`;
   const linhas = r.itens.map((i) => `<tr>
       <td class="cod"><button type="button" class="cb cb-p" data-hist="${esc(i.tipo)}|${esc(i.base)}|${esc(i.codigo)}" title="Ver o preço em todos os meses"><span class="cb-num">${esc(i.codigo)}</span><span class="cb-base cb-${esc(i.base)}">${esc(i.base)}</span></button></td>
-      <td class="desc">${esc(i.descricao)}</td><td>${esc(i.unidade)}</td>
+      <td class="desc">${esc(i.descricao)}</td><td>${unid(i.unidade)}</td>
       <td class="num">${money(i.preco_de)}</td><td class="num total">${money(i.preco_para)}</td>
       <td class="num">${seloVariacao(i.preco_para, i.preco_de, 0)}</td></tr>`).join('');
   const foco = document.activeElement && document.activeElement.id;

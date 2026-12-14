@@ -32,16 +32,16 @@ function divisaoItem(i) {
   const un = unid(i.unidade);
   const partes = ANALITICO.filter(([k]) => (i.div[k] || 0) >= (k === 'mo' || k === 'mat' ? 0.0005 : 0.01));
   if (!partes.length) return '';
-  return `<span class="item-div" role="group" aria-label="Divisão do custo: ${partes.map(([k]) => `${CURTO[k]} ${brl.format(i.custo_unit * i.div[k])} por ${esc(i.unidade)}, ${brl.format(i.custo_total * i.div[k])} no total`).join('; ')}">${partes.map(([k, , cor]) =>
+  return `<span class="item-div" role="group" aria-label="Divisão do custo: ${partes.map(([k]) => `${CURTO[k]} ${brl.format(i.custo_unit * i.div[k])} por ${unid(i.unidade)}, ${brl.format(i.custo_total * i.div[k])} no total`).join('; ')}">${partes.map(([k, , cor]) =>
     `<span class="idv" style="--cor:var(${cor})" title="${CURTO[k]}: ${pct.format(i.div[k])} do custo"><i></i>${CURTO[k]} <b>${brl.format(i.custo_unit * i.div[k])}<span class="idv-un">/${un}</span></b> <em>· ${REAIS.format(i.custo_total * i.div[k])}</em></span>`).join('')}</span>`;
 }
 // sem centavos nas colunas da divisão (o valor exato aparece ao passar o mouse)
-const REAIS = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+const REAIS = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 2 });  // com centavos, como no resto do site
 // divisão em colunas fixas, dentro do cabeçalho da célula e da etapa: as colunas ficam alinhadas de uma linha para a outra
 function colunasDivisao(itens, rotulo) {
   const v = valoresDe(itens), soma = v.mo + v.mat + v.equip + v.terc;
   const cel = ([k, n, cor]) => (v[k] >= 0.005
-    ? `<span class="ac" style="--cor:var(${cor})" title="${n}: ${brl.format(v[k])} (${pct.format(v[k] / soma)} do custo direto)"><i></i><b>${REAIS.format(v[k])}</b><em>${v[k] / soma < 0.001 ? '<0,1%' : pct.format(v[k] / soma)}</em></span>`
+    ? `<span class="ac" style="--cor:var(${cor})" title="${n}: ${brl.format(v[k])} (${pct.format(v[k] / soma)} do custo direto)"><i></i><b>${REAIS.format(v[k])}</b><em>${v[k] > 0 && v[k] / soma < 0.001 ? '<0,1%' : pct.format(v[k] / soma)}</em></span>`
     : `<span class="ac vazio" title="${n}: nada"><i></i><b>—</b></span>`);
   return soma ? `<span class="anal-cols" role="group" aria-label="Divisão do custo direto ${esc(rotulo)}: ${ANALITICO.filter(([k]) => v[k] >= 0.005).map(([k, n]) => `${n} ${brl.format(v[k])}`).join(', ')}">${ANALITICO.map(cel).join('')}</span>` : '<span class="anal-cols"></span>';
 }
@@ -133,7 +133,7 @@ function desenharCartoesOrc() {
       <span class="orc-c-total">${grana(o.total)}</span>
       <span class="orc-c-rot">total com BDI de ${num2.format(o.bdi)}%${o.bdi_no_total ? ' sobre o total' : ''}</span>
       <span class="res-div">${o.divisao ? barraDivisao(o.divisao) : '<span class="dom">Ainda sem itens</span>'}</span>
-      <span class="orc-c-meta">${esc(nomeRef(o.referencia))} · ${o.qtd_itens} ${o.qtd_itens === 1 ? 'item' : 'itens'} · alterado em ${dataFmt(o.atualizado_em)}</span>
+      <span class="orc-c-meta">${esc(nomeRef(o.referencia))} · ${o.qtd_itens} ${o.qtd_itens === 1 ? 'item' : 'itens'} · <span class="nowrap">alterado em ${dataFmt(o.atualizado_em)}</span></span>
     </a><button type="button" class="orc-c-excluir" data-excluir-orc="${o.id}" aria-label="Excluir o orçamento ${esc(o.nome)}" title="Excluir orçamento">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg></button></li>`).join('')
     : `<li class="orc-nada">${vazio('lupa', 'Nenhum orçamento com esse nome', 'Confira a grafia ou limpe o filtro.')}</li>`;
@@ -860,7 +860,7 @@ async function desenharABC(o, tipo) {
   const linhas = r.linhas.map((l) => `<tr class="cl-${l.classe}">
       <td class="n">${l.posicao}</td>
       <td class="cod">${codLink(tipo === 'servicos' && l.tipo === 'servico' ? 'servico' : 'insumo', l.base, l.codigo, { ...mesDoItem(o, l), orc: o.id })}</td>
-      <td class="desc">${esc(l.descricao)}</td><td>${esc(l.unidade)}</td>
+      <td class="desc">${esc(l.descricao)}</td><td>${unid(l.unidade)}</td>
       <td class="num">${qtdFmt.format(l.quantidade)}</td>
       <td class="num">${money(tipo === 'servicos' ? l.preco_unit : l.custo_unit)}</td>
       <td class="num total">${money(l[chave])}</td>

@@ -76,7 +76,8 @@ function folhaResumo(emp, o) {
   const linhas = o.etapas.map((e) => `<tr class="rel-n${e.nivel}"><td class="n">${e.numero}</td><td class="rel-tit">${esc(e.titulo)}</td><td class="num">${itensDe(e)}</td>
       ${um ? '' : `<td class="num">${money(e.custo_total)}</td>`}<td class="num">${money(e.total)}</td>
       <td class="rel-peso">${e.nivel < 3 ? `<span class="peso"><i style="width:${e.peso * 100}%"></i></span>` : ''}${pct1.format(e.peso)}</td></tr>`).join('');
-  const partes = dv ? PAINEL_PARTES.map(([k, n, cor]) => `<div style="--cor:var(${cor})">${n}<b>${brl.format(o.custo_total * dv[k])}</b><span class="pct">${pct1.format(dv[k])}</span></div>`).join('') : '';
+  const vr = typeof valoresDe === 'function' ? valoresDe(o.etapas.flatMap((e) => e.itens)) : null;  // a mesma conta da tela, item a item
+  const partes = dv ? PAINEL_PARTES.map(([k, n, cor]) => `<div style="--cor:var(${cor})">${n}<b>${brl.format(vr ? vr[k] : o.custo_total * dv[k])}</b><span class="pct">${pct1.format(dv[k])}</span></div>`).join('') : '';
   return `<section class="folha">${cabecalhoFolha(emp, o)}
     <h2>Resumo do orçamento</h2>
     <table class="rel-tabela rel-niveis rel-resumo"><thead><tr><th>Item</th><th>Etapa</th><th class="num">Itens</th>${um ? '' : '<th class="num">Custo direto (R$)</th>'}<th class="num">${um ? 'Total (R$)' : o.bdi_no_total ? 'Total sem BDI (R$)' : 'Total com BDI (R$)'}</th><th class="rel-peso">Peso</th></tr></thead>
@@ -91,7 +92,7 @@ function folhaPlanilha(emp, o) {
   const um = semBDI(o), sp = o.bdi_no_total || um;  // sem a coluna "Preço c/ BDI": BDI só no total, ou BDI zero
   const cs = sp ? 6 : 7;
   const corpo = o.etapas.map((e) => `<tr class="rel-etapa rel-n${e.nivel}"><td class="n">${e.numero}</td><td colspan="${cs - 1}" class="rel-tit">${esc(e.titulo)}</td><td class="num">${money(e.total)}</td></tr>
-    ${e.itens.map((i) => `<tr><td class="n">${i.numero}</td><td class="rel-cod">${esc(exibCod(i.base, i.codigo))}<span>${esc(rotuloBase(i.base, i.codigo))}</span></td><td>${esc(i.descricao)}</td><td>${esc(i.unidade)}</td>
+    ${e.itens.map((i) => `<tr><td class="n">${i.numero}</td><td class="rel-cod">${esc(exibCod(i.base, i.codigo))}<span>${esc(rotuloBase(i.base, i.codigo))}</span></td><td>${esc(i.descricao)}</td><td>${unid(i.unidade)}</td>
       <td class="num">${qtdFmt.format(i.quantidade)}</td><td class="num">${money(i.custo_unit)}</td>${sp ? '' : `<td class="num">${money(i.preco_unit)}</td>`}<td class="num">${money(i.total)}</td></tr>`).join('')}`).join('');
   return `<section class="folha">${cabecalhoFolha(emp, o)}
     <h2>Planilha orçamentária</h2>
@@ -150,7 +151,7 @@ function folhaMaoDeObraValor(emp, o, analitico) {
     cab = '<tr><th>Item</th><th>Código</th><th>Descrição</th><th>Un.</th><th class="num">Quant.</th><th class="num">Mão de obra unit.</th><th class="num">Mão de obra (R$)</th><th class="num">% do item</th></tr>';
     corpo = o.etapas.map((e) => `<tr class="rel-etapa rel-n${e.nivel}"><td class="n">${e.numero}</td><td colspan="5" class="rel-tit">${esc(e.titulo)}</td><td class="num">${money(m.total.get(e.id))}</td><td></td></tr>
       ${e.itens.map((i) => { const v = m.deItem.get(i.id), f = (i.div && i.div.mo) || 0;
-        return `<tr><td class="n">${i.numero}</td><td class="rel-cod">${esc(exibCod(i.base, i.codigo))}<span>${esc(rotuloBase(i.base, i.codigo))}</span></td><td>${esc(i.descricao)}</td><td>${esc(i.unidade)}</td>
+        return `<tr><td class="n">${i.numero}</td><td class="rel-cod">${esc(exibCod(i.base, i.codigo))}<span>${esc(rotuloBase(i.base, i.codigo))}</span></td><td>${esc(i.descricao)}</td><td>${unid(i.unidade)}</td>
           <td class="num">${qtdFmt.format(i.quantidade)}</td><td class="num">${money((i.custo_unit || 0) * f)}</td><td class="num">${money(v)}</td><td class="num">${pct1.format(f)}</td></tr>`; }).join('')}`).join('');
     pe = `<tr class="rel-geral"><td colspan="6">Total de mão de obra</td><td class="num">${money(m.geral)}</td><td class="num">${o.custo_total ? pct1.format(m.geral / o.custo_total) : ''}</td></tr>`;
   }
@@ -172,7 +173,7 @@ async function folhaABCMateriais(emp, o) {
     <p class="rel-nota">Composições desmontadas até o insumo, com as quantidades multiplicadas pelas do orçamento; só os materiais (sem mão de obra, equipamentos e os encargos complementares). Custo direto, sem BDI. Classe A até 80% do valor acumulado, B até 95%, C o restante.</p>
     <div class="rel-prz-resumo">${['A', 'B', 'C'].map((cl) => `<div><span>Classe ${cl} · ${r.resumo[cl].itens} ${r.resumo[cl].itens === 1 ? 'material' : 'materiais'}</span><b>${brl.format(r.resumo[cl].valor)}</b></div>`).join('')}</div>
     <table class="rel-tabela"><thead><tr><th>Pos.</th><th>Código</th><th>Descrição</th><th>Un.</th><th class="num">Quant.</th><th class="num">Custo unit.</th><th class="num">Total (R$)</th><th class="num">%</th><th class="num">% acum.</th><th>Classe</th></tr></thead>
-      <tbody>${r.linhas.map((x) => `<tr><td class="n">${x.posicao}</td><td class="rel-cod">${esc(exibCod(x.base, x.codigo))}<span>${esc(rotuloBase(x.base, x.codigo))}</span></td><td>${esc(x.descricao)}</td><td>${esc(x.unidade)}</td>
+      <tbody>${r.linhas.map((x) => `<tr><td class="n">${x.posicao}</td><td class="rel-cod">${esc(exibCod(x.base, x.codigo))}<span>${esc(rotuloBase(x.base, x.codigo))}</span></td><td>${esc(x.descricao)}</td><td>${unid(x.unidade)}</td>
         <td class="num">${qtdFmt.format(x.quantidade)}</td><td class="num">${money(x.custo_unit)}</td><td class="num">${money(x.custo_total)}</td><td class="num">${pct1.format(x.percentual)}</td><td class="num">${pct1.format(x.acumulado)}</td><td class="rel-classe">${x.classe}</td></tr>`).join('')}</tbody>
       <tfoot><tr><td colspan="6">Total de materiais</td><td class="num">${money(r.total)}</td><td colspan="3"></td></tr></tfoot></table>
     ${rodapeFolha(o)}</section>`;
@@ -200,11 +201,11 @@ async function folhaAnalitica(emp, o, progresso) {
   const um = semBDI(o);
   const corpo = o.etapas.map((e) => `<tr class="rel-etapa rel-n${e.nivel}"><td class="n">${e.numero}</td><td colspan="5" class="rel-tit">${esc(e.titulo)}</td><td class="num">${money(e.total)}</td></tr>
     ${e.itens.map((i) => { const c = i.tipo === 'servico' ? comps.get(`${i.base}|${i.codigo}|${i.referencia || o.referencia}`) : null;
-      return `<tr class="rel-an-item"><td class="n">${i.numero}</td><td class="rel-cod">${esc(exibCod(i.base, i.codigo))}<span>${esc(rotuloBase(i.base, i.codigo))}</span></td><td>${esc(i.descricao)}</td><td>${esc(i.unidade)}</td>
+      return `<tr class="rel-an-item"><td class="n">${i.numero}</td><td class="rel-cod">${esc(exibCod(i.base, i.codigo))}<span>${esc(rotuloBase(i.base, i.codigo))}</span></td><td>${esc(i.descricao)}</td><td>${unid(i.unidade)}</td>
         <td class="num">${qtdFmt.format(i.quantidade)}</td><td class="num">${money(o.bdi_no_total ? i.custo_unit : i.preco_unit)}</td><td class="num">${money(i.total)}</td></tr>
       ${c && c.itens && c.itens.length ? `<tr class="rel-an-comp"><td></td><td colspan="6"><table class="rel-tabela rel-an-tab"><thead><tr><th>Código</th><th>Insumo / serviço auxiliar</th><th>Un.</th><th class="num">Coeficiente</th><th class="num">Custo unit.</th><th class="num">Custo por ${esc(c.unidade || i.unidade)}</th></tr></thead>
         <tbody>${SECOES.map(([s, nome]) => [nome, c.itens.filter((x) => x.secao === s)]).filter((g) => g[1].length).map(([nome, its]) => `<tr class="rel-an-sec"><td colspan="5">${nome}</td><td class="num">${money(its.reduce((t, x) => t + (x.custo_total || 0), 0))}</td></tr>
-          ${its.map((x) => `<tr><td class="rel-cod">${esc(exibCod(x.base, x.codigo))}<span>${esc(rotuloBase(x.base, x.codigo))}</span></td><td>${esc(x.descricao)}</td><td>${esc(x.unidade)}</td><td class="num">${coef(x.qtd)}</td><td class="num">${money(x.custo_unit)}</td><td class="num">${money(x.custo_total)}</td></tr>`).join('')}`).join('')}</tbody></table></td></tr>` : ''}`; }).join('')}`).join('');
+          ${its.map((x) => `<tr><td class="rel-cod">${esc(exibCod(x.base, x.codigo))}<span>${esc(rotuloBase(x.base, x.codigo))}</span></td><td>${esc(x.descricao)}</td><td>${unid(x.unidade)}</td><td class="num">${coef(x.qtd)}</td><td class="num">${money(x.custo_unit)}</td><td class="num">${money(x.custo_total)}</td></tr>`).join('')}`).join('')}</tbody></table></td></tr>` : ''}`; }).join('')}`).join('');
   return `<section class="folha">${cabecalhoFolha(emp, o)}
     <h2>Orçamento analítico</h2>
     <p class="rel-nota">Cada serviço com a composição dele na data-base em que entrou no orçamento. A composição está em custo direto, por unidade do serviço; o preço unitário do item ${um ? 'é o custo (orçamento sem BDI)' : o.bdi_no_total ? 'está a custo (o BDI entra só no total)' : 'inclui o BDI'}.</p>

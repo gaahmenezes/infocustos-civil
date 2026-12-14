@@ -2681,3 +2681,29 @@ tr.linha-encargo td.total { font-style: normal; }
 .pl-cod { display: grid; grid-template-columns: 6ch auto; justify-items: start; }
 @media (max-width: 560px) { .pl-linha { grid-template-columns: 104px minmax(0, 1fr) 58px; } }
 .comparativo td.cod .cb-num { display: inline-block; min-width: 6ch; }
+
+/* ===== alinhamento das colunas de código (varredura de padrão visual) ===== */
+/* código com largura fixa: o selo da base fica na mesma coluna, seja o código de 5, 6 ou 7 caracteres */
+td.cod .cb-p .cb-num, .pl-cod > :first-child { display: inline-block; min-width: 7.6ch; }
+.pl-cod { grid-template-columns: 7ch auto; }
+.pl-linha { grid-template-columns: 120px minmax(0, 1fr) minmax(70px, 30%) 62px; }
+@media (max-width: 560px) { .pl-linha { grid-template-columns: 112px minmax(0, 1fr) 58px; } }
+.rel-cod { font-variant-numeric: tabular-nums; }
+.rel-cod span { display: inline-block; }
+/* tabela com itens que abrem (+): as linhas sem + guardam o mesmo espaço, para o código não pular */
+table:has(.expandir) tr:not(.filho) > td.cod:not(:has(.expandir)) { padding-left: calc(var(--pad-cod, 12px) + 28px); }
+:root[data-densidade="compacta"] table:has(.expandir) tr:not(.filho) > td.cod:not(:has(.expandir)) { padding-left: calc(var(--pad-cod, 12px) + 24px); }
+/* título da coluna alinhado como os números dela */
+.arvore th:last-child { text-align: right; }
+/* botão com cara de link (sem a borda padrão do navegador) */
+button.link-acao { background: none; border: 0; padding: 0; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+/* cartão "Bases de preço" do início: uma base por linha, mês sempre na mesma coluna */
+.pi-sub:has(.pi-mes) { flex-direction: column; align-items: flex-start; gap: 4px; }
+.pi-mes .cb-base { display: inline-block; min-width: 50px; text-align: center; }
+.nowrap { white-space: nowrap; }
+/* encargos: "20,00%" sem o vão entre o número e o %, como nas linhas de grupo */
+.enc-pct .enc-in.qtd { padding-right: 1px; }
+/* celular: nas tabelas de composição e insumo, o selo vai para baixo do código e sobra espaço para a descrição */
+@media (max-width: 760px) {
+  .arvore td.cod .cb-p, .uso td.cod .cb-p { flex-direction: column; align-items: flex-start; gap: 3px; }
+}
