@@ -69,7 +69,7 @@ window.placarComparativo = function (altas, quedas, de, para) {
   if (!a.length && !q.length) return '';
   const max = Math.max(...[...a, ...q].map((x) => Math.abs(x.v)), 0.0001);
   const linha = (x) => `<a class="pl-linha ${x.lado}" data-pl="${esc(x.lado + x.base + x.codigo)}" href="${rotaItem(x.tipo, esc(x.base), esc(x.codigo))}"
-      title="${esc(x.descricao)}: ${brl.format(x.preco_de)} → ${brl.format(x.preco_para)}">
+      data-dica="${esc(x.descricao)}: ${brl.format(x.preco_de)} → ${brl.format(x.preco_para)}">
       <span class="pl-cod">${esc(x.codigo)} <i class="cb-base cb-${esc(x.base)}">${esc(x.base)}</i></span><span class="pl-desc">${esc(x.descricao)}</span>
       <span class="pl-trilho"><i style="--w:${((Math.abs(x.v) / max) * 100).toFixed(1)}%"></i></span>
       <b class="pl-v">${x.v > 0 ? '+' : '−'}${pct.format(Math.abs(x.v))}</b></a>`;

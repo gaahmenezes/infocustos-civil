@@ -120,3 +120,40 @@ const VISTO = '<svg class="visto" viewBox="0 0 24 24" aria-hidden="true"><circle
   };
   window.addEventListener('scroll', () => { if (!pendente) { pendente = true; requestAnimationFrame(conferir); } }, { passive: true });
 })();
+
+// ---------- dica única dos gráficos ----------
+// Elementos com data-dica mostram o mesmo balão escuro das outras dicas (antes era a dica nativa do navegador, que demora
+// e muda de cara em cada sistema). Só aparência: o texto é o mesmo que estava no title.
+(function () {
+  let balao = null, alvo = null;
+  function mostrar(el) {
+    if (!balao) { balao = document.createElement('div'); balao.className = 'dica dica-global'; balao.setAttribute('role', 'tooltip'); document.body.appendChild(balao); }
+    alvo = el; balao.textContent = el.dataset.dica; balao.hidden = false;
+    const r = el.getBoundingClientRect(), b = balao.getBoundingClientRect();
+    const x = Math.min(window.innerWidth - b.width / 2 - 8, Math.max(b.width / 2 + 8, r.left + r.width / 2));
+    const acima = r.top > b.height + 20;
+    balao.classList.toggle('abaixo', !acima);
+    balao.style.left = `${x + window.scrollX}px`;
+    balao.style.top = `${(acima ? r.top : r.bottom) + window.scrollY}px`;
+  }
+  function esconder() { alvo = null; if (balao) balao.hidden = true; }
+  document.addEventListener('pointerover', (e) => { const el = e.target.closest && e.target.closest('[data-dica]'); if (el) mostrar(el); else if (alvo) esconder(); });
+  document.addEventListener('focusin', (e) => { const el = e.target.closest && e.target.closest('[data-dica]'); if (el) mostrar(el); });
+  document.addEventListener('focusout', esconder);
+  window.addEventListener('scroll', esconder, { passive: true });
+  window.addEventListener('hashchange', esconder);
+})();
+
+// ---------- sinal discreto de "Salvando… / Salvo" e de download ----------
+// Uma pílula pequena no canto, que some sozinha. Não substitui os avisos de erro, que continuam como estavam.
+function sinal(texto, estado = 'ok', ms = 1600) {
+  let el = document.getElementById('sinal-discreto');
+  if (!el) { el = document.createElement('div'); el.id = 'sinal-discreto'; el.className = 'sinal-discreto'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
+  clearTimeout(el._t); el.dataset.estado = estado; el.textContent = texto; el.hidden = false;
+  if (ms) el._t = setTimeout(() => { el.hidden = true; }, ms);
+}
+function semSinal() { const el = document.getElementById('sinal-discreto'); if (el) { clearTimeout(el._t); el.hidden = true; } }
+document.addEventListener('click', (e) => {
+  const a = e.target.closest && e.target.closest('a[href*=".xlsx"]');
+  if (a) sinal('Gerando a planilha do Excel…', 'ok', 2400);
+});

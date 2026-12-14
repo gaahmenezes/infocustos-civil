@@ -54,7 +54,7 @@ window.desenharPainel = function (o) {
   const abc = curvaABC(o);
   const cont = (c) => abc.filter((x) => x.classe === c).length;
   const dv = o.divisao;
-  const barras = dv ? PAINEL_PARTES.filter(([k]) => dv[k] > 0).map(([k, n, cor]) => `<span style="flex-grow:${dv[k]};background:var(${cor})" title="${n}: ${pct.format(dv[k])}"></span>`).join('') : '';
+  const barras = dv ? PAINEL_PARTES.filter(([k]) => dv[k] > 0).map(([k, n, cor]) => `<span style="flex-grow:${dv[k]};background:var(${cor})" data-dica="${n}: ${pct.format(dv[k])}"></span>`).join('') : '';
   const vr = valoresDe(o.etapas.flatMap((e) => e.itens));  // a mesma conta da planilha, item a item
   const legenda = dv ? PAINEL_PARTES.map(([k, n, cor]) => `<div style="--cor:var(${cor})">${n}<b>${brl.format(vr[k])}</b><span class="pct">${pct.format(dv[k])}</span></div>`).join('') : '';
   const estreia = ORC.painelVisto !== o.id; ORC.painelVisto = o.id;

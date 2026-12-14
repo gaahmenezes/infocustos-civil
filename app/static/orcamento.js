@@ -602,12 +602,15 @@ function ligarPlanilha(o) {
         // a tela mostra o resultado na hora, com a mesma conta do servidor; a resposta dele confirma (ou desfaz, se falhar)
         const antes = ORC.atual, previsto = recalcular(antes, (i) => { if (String(i.id) === t.dataset.item) i.quantidade = v; });
         atualizar(previsto);
-        try { confirmar(await req(`/api/itens/${t.dataset.item}`, 'PATCH', { quantidade: v }), previsto); }
-        catch (err) { await atualizar(antes); avisar(`${esc(err.message)} A quantidade voltou ao valor anterior.`); }
+        sinal('Salvando…', 'salvando', 0);
+        try { confirmar(await req(`/api/itens/${t.dataset.item}`, 'PATCH', { quantidade: v }), previsto); sinal('Salvo'); }
+        catch (err) { semSinal(); await atualizar(antes); avisar(`${esc(err.message)} A quantidade voltou ao valor anterior.`); }
       } else if (t.classList.contains('etapa-titulo') && t.value.trim()) {
+        sinal('Salvando…', 'salvando', 0);
         ORC.atual = await req(`/api/etapas/${t.dataset.etapa}`, 'PATCH', { titulo: t.value.trim() });
+        sinal('Salvo');
       }
-    } catch (err) { avisar(esc(err.message)); }
+    } catch (err) { semSinal(); avisar(esc(err.message)); }
   });
   corpo.addEventListener('keydown', (e) => {
     const t = e.target;

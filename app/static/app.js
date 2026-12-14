@@ -561,7 +561,7 @@ function barraDivisao(d) {
   const partes = PARTES.map(([k, n, cor]) => [n, d[k] ?? d[k.slice(4)] ?? 0, cor]);
   const dom = partes.reduce((a, b) => (b[1] > a[1] ? b : a));
   const desc = partes.filter((p) => p[1] >= 0.005).map((p) => `${p[0]} ${pct.format(p[1])}`).join(', ');
-  return `<span class="mini-barra" role="img" aria-label="Divisão do custo: ${esc(desc)}" title="${esc(desc)}">${partes.filter((p) => p[1] > 0)
+  return `<span class="mini-barra" role="img" aria-label="Divisão do custo: ${esc(desc)}" data-dica="${esc(desc)}">${partes.filter((p) => p[1] > 0)
     .map((p) => `<i style="flex-grow:${p[1]};background:var(${p[2]})"></i>`).join('')}</span><span class="dom"><b>${pct.format(dom[1])}</b> ${esc(dom[0])}</span>`;
 }
 
@@ -794,7 +794,7 @@ function barraCusto(c) {
   const soma = partes.reduce((s, p) => s + (p[1] || 0), 0);
   if (soma <= 0) return '<p class="sub">O relatório da base não detalha o custo desta composição por categoria.</p>';
   const barras = partes.filter((p) => p[1] > 0)
-    .map((p) => `<span style="flex-grow:${p[1]};background:var(${p[2]})" title="${p[0]}: ${brl.format(p[1])}"></span>`).join('');
+    .map((p) => `<span style="flex-grow:${p[1]};background:var(${p[2]})" data-dica="${p[0]}: ${brl.format(p[1])}"></span>`).join('');
   const leg = partes.map((p) => `<div style="--cor:var(${p[2]})">${p[0]}<b>${brl.format(p[1] || 0)}</b><span class="pct">${pct.format((p[1] || 0) / soma)}</span></div>`).join('');
   const nota = c.calculado ? '<p class="fonte" style="margin-top:8px">Divisão por categoria calculada a partir dos itens; a base informa só o custo total.</p>' : '';
   return `<div class="custo" aria-label="Composição do custo"><div class="barra">${barras}</div><div class="legenda">${leg}</div>${nota}</div>`;
