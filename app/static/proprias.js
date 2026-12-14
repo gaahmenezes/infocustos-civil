@@ -1,4 +1,6 @@
 'use strict';
+// código do item no SIENGE; o montado do nome ("ORC:...", serviço sem código no arquivo) não é mostrado
+const origemReal = (x) => (x.codigo_origem && !String(x.codigo_origem).startsWith('ORC:') ? String(x.codigo_origem) : '');
 /* Composições e insumos próprios da empresa.
    A composição própria é viva: o preço de cada item vem da data-base escolhida para a base dele (seletor do topo),
    então trocar o mês atualiza o custo sozinho. Itens podem ser de qualquer base ou próprios (inclusive outras composições próprias). */
@@ -8,6 +10,7 @@ try { PROP.ordem = JSON.parse(localStorage.getItem('prop-ordem') || '{}') || {};
 try { PROP.base = Number(localStorage.getItem('infocustos-base-propria')) || 1; } catch (_) { /* sem armazenamento */ }
 const lembrarBase = (id) => { PROP.base = id; try { localStorage.setItem('infocustos-base-propria', String(id)); } catch (_) { /* ok */ } };
 async function recarregarBases() {
+  await carregarCodigosProprios();
   try { const b = await req('/api/proprias/bases'); if (estado.ref) estado.ref.bases_proprias = b; if (b[0] && estado.ref) estado.ref.base_propria = b[0].nome; mostrarNomeBasePropria(); return b; }
   catch (_) { return basesProprias(); }
 }
@@ -74,7 +77,7 @@ async function desenharListaProprias() {
 const ORDENS_PROP = {
   recentes: ['Alteradas por último', (a, b) => String(b.atualizado_em || '').localeCompare(String(a.atualizado_em || ''))],
   nome: ['Nome (A a Z)', (a, b) => a.descricao.localeCompare(b.descricao, 'pt-BR')],
-  codigo: ['Código', (a, b) => numCod(a.codigo) - numCod(b.codigo)],
+  codigo: ['Código', (a, b) => numCod(a.codigo_exib || a.codigo) - numCod(b.codigo_exib || b.codigo)],
   origem: ['Código do SIENGE', (a, b) => (numCod(a.codigo_origem) - numCod(b.codigo_origem)) || String(a.codigo_origem).localeCompare(String(b.codigo_origem))],
 };
 const numCod = (c) => { const m = String(c || '').match(/\d+/); return m ? Number(m[0]) : Number.MAX_SAFE_INTEGER; };
@@ -82,7 +85,7 @@ const ordemDe = (qual) => PROP.ordem[qual] || (qual === 'composicoes' ? 'recente
 const PASSO_PROP = 80;
 function filtrarProp(qual) {
   const termos = semAcento(PROP.q[qual] || '').split(/\s+/).filter(Boolean);
-  const lista = PROP.dados[qual].filter((x) => { if (!termos.length) return true; const alvo = semAcento(`${x.descricao} ${x.codigo} ${x.codigo_origem || ''} ${x.grupo || ''}`); return termos.every((t) => alvo.includes(t)); });
+  const lista = PROP.dados[qual].filter((x) => { if (!termos.length) return true; const alvo = semAcento(`${x.descricao} ${x.codigo_exib || ''} ${x.codigo} ${origemReal(x)} ${x.grupo || ''}`); return termos.every((t) => alvo.includes(t)); });
   return lista.sort(ORDENS_PROP[ordemDe(qual)][1]);
 }
 function desenharListaProp(qual) {
@@ -98,7 +101,7 @@ function desenharListaProp(qual) {
     let out = '', dentro = false; [...t].forEach((ch, k) => { if (marcas[k] !== dentro) { out += marcas[k] ? '<mark>' : '</mark>'; dentro = marcas[k]; } out += esc(ch); }); return out + (dentro ? '</mark>' : ''); };
   if (qual === 'composicoes') {
     alvo.innerHTML = vis.length ? vis.map((c) => {
-      const meta = [c.grupo || 'Sem grupo', c.tipo_preco === 'informado' ? 'preço informado' : '', c.codigo_origem ? `SIENGE ${c.codigo_origem}` : '', c.origem_codigo ? `a partir de ${c.origem_codigo}/${c.origem_base}` : '',
+      const meta = [c.grupo || 'Sem grupo', c.tipo_preco === 'informado' ? 'preço informado' : '', origemReal(c) ? `SIENGE ${origemReal(c)}` : '', c.origem_codigo ? `a partir de ${c.origem_codigo}/${c.origem_base}` : '',
         `${c.qtd_itens} ${c.qtd_itens === 1 ? 'item' : 'itens'}`].filter(Boolean);
       const div = c.divisao ? barraDivisao(c.divisao) : '';
       return `<li><a class="res prop-res prop-cartao" href="#/propria/${esc(c.codigo)}">
@@ -109,7 +112,7 @@ function desenharListaProp(qual) {
         <span class="res-div">${div}</span></a></li>`; }).join('') + (mais ? `<li class="mais-li">${mais}</li>` : '')
       : `<li class="nada"><b>Nenhuma composição com "${esc(PROP.q[qual])}".</b> Tente menos palavras ou o código.</li>`;
   } else {
-    alvo.innerHTML = vis.length ? vis.map((i) => `<tr><td class="cod">${codLink('insumo', 'PROPRIA', i.codigo)}${i.codigo_origem ? `<span class="prop-orig" title="Código no SIENGE: ${esc(i.codigo_origem)}">SIENGE ${esc(i.codigo_origem)}</span>` : ''}</td><td class="desc">${realce(i.descricao)}</td><td>${unid(i.unidade)}</td>
+    alvo.innerHTML = vis.length ? vis.map((i) => `<tr><td class="cod">${codLink('insumo', 'PROPRIA', i.codigo)}${origemReal(i) ? `<span class="prop-orig" title="Código no SIENGE: ${esc(origemReal(i))}">SIENGE ${esc(origemReal(i))}</span>` : ''}</td><td class="desc">${realce(i.descricao)}</td><td>${unid(i.unidade)}</td>
         <td>${esc(TIPO_INSUMO[i.tipo] || i.tipo)}${i.grupo ? `<span class="prop-grupo">${esc(i.grupo)}</span>` : ''}</td><td class="num">${i.preco == null ? '<span class="sem-preco">sem preço</span>' : money(i.preco)}</td>
         <td class="prop-fonte">${esc([dataBr(i.data_preco), i.fonte].filter(Boolean).join(' · ')) || '—'}</td>
         <td class="ctrl"><button type="button" class="mini" data-editar-insumo="${esc(i.codigo)}" aria-label="Editar ${esc(i.codigo)}">✎</button>
@@ -369,7 +372,7 @@ function ligarEditor(c) {
       const n = await req(`/api/proprias/composicoes/${c.codigo}/itens?${qsRefs()}`, 'POST', { tipo: x.tipo, base: x.base, codigo: x.codigo, qtd: 1 });
       await abrirEditor(c.codigo, n);
       const q = $(`.qtd[data-prop-item="${n.item_criado}"]`); if (q) { q.focus(); q.select(); }
-      avisar(`${VISTO} ${esc(x.codigo)} incluído. Ajuste o coeficiente.`);
+      avisar(`${VISTO} ${esc(exibCod(x.base, x.codigo))} incluído. Ajuste o coeficiente.`);
     } catch (err) { avisar(esc(err.message)); }
   }, c.codigo);
 }
@@ -419,7 +422,7 @@ async function copiarOficial(base, codigo, ref) {
   try {
     const c = await req(`/api/proprias/copiar/${base}/${codigo}?${new URLSearchParams({ ref: ref || '', refs: refsQs(), base_id: PROP.base })}`, 'POST');
     location.hash = `#/propria/${c.codigo}`;
-    avisar(`${VISTO} Composição própria ${esc(c.codigo)} criada a partir de ${esc(codigo)}/${esc(base)}. Ajuste os itens.`);
+    avisar(`${VISTO} Composição própria ${esc(exibCod('PROPRIA', c.codigo))} criada a partir de ${esc(codigo)}/${esc(base)}. Ajuste os itens.`);
   } catch (e) { avisar(esc(e.message)); }
 }
 function abrirDialogoInsumo(codigo, paraComp) {
@@ -450,7 +453,7 @@ $('#form-insumo-proprio').addEventListener('submit', async (e) => {
       await abrirEditor(PROP.insParaComp, n);
       const q = $(`.qtd[data-prop-item="${n.item_criado}"]`); if (q) { q.focus(); q.select(); }
     } else if (/^#\/propria/.test(location.hash)) window.rotaProprias(); else { PROP.aba = 'insumos'; window.rotaProprias(); }
-    avisar(`${VISTO} Insumo ${esc(i.codigo)} ${PROP.editarIns ? 'salvo' : 'cadastrado'}.`);
+    avisar(`${VISTO} Insumo ${esc(exibCod('PROPRIA', i.codigo))} ${PROP.editarIns ? 'salvo' : 'cadastrado'}.`);
   } catch (err) { $('#ins-erro').textContent = err.message; }
 });
 

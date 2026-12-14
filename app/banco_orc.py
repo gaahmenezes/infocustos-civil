@@ -107,7 +107,10 @@ COLUNAS_NOVAS = (('orcamento', 'sem_complementares', 'INTEGER NOT NULL DEFAULT 0
                  ('composicao_propria', 'encargos_extra', "TEXT DEFAULT ''"),
                  # encargo social da empresa tirado de uma base de encargos própria (no lugar do % digitado)
                  ('composicao_propria', 'encargo_base_id', 'INTEGER'),
-                 ('composicao_propria', 'encargo_base_tipo', "TEXT DEFAULT 'horista'"))
+                 ('composicao_propria', 'encargo_base_tipo', "TEXT DEFAULT 'horista'"),
+                 # número do item dentro da sua base (I0001, P0001...): segue o código do SIENGE quando ele é um número
+                 ('insumo_proprio', 'numero', 'INTEGER'),
+                 ('composicao_propria', 'numero', 'INTEGER'))
 
 if POSTGRES:
     import psycopg

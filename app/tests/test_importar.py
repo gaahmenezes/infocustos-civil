@@ -387,3 +387,33 @@ def test_duplicar_base_propria_copia_tudo_e_fica_independente():
     assert c.get(f'/api/proprias/composicoes/{k}').json()['custo_total'] == original['custo_total']
     assert c.get(f"/api/proprias/composicoes/{comps['Parede X']}").json()['custo_total'] > original['custo_total']
     assert c.post('/api/proprias/bases/99999/duplicar').status_code == 404
+
+
+def test_numero_do_item_proprio_segue_o_sienge_dentro_de_cada_base():
+    import proprias
+    a = c.post('/api/proprias/bases', json={'nome': 'Numeração A'}).json()['id']
+    b = c.post('/api/proprias/bases', json={'nome': 'Numeração B'}).json()['id']
+    agora = '2026-12-14T00:00:00'
+    ids = {}
+    with proprias.gravando() as cx:
+        for nome, base, orig in [('Pedreiro A', a, '2'), ('Servente A', a, '1'), ('Serviço sem código A', a, 'ORC:servicosemcodigo'),
+                                 ('Servente B', b, '1')]:
+            ids[nome] = cx.execute('INSERT INTO insumo_proprio (descricao, unidade, tipo, preco, criado_em, atualizado_em, base_id, codigo_origem) '
+                                   'VALUES (?,?,?,?,?,?,?,?)', (nome, 'h', 'MAO_DE_OBRA', 10.0, agora, agora, base, orig)).lastrowid
+        ids['Comp A'] = cx.execute('INSERT INTO composicao_propria (descricao, unidade, criado_em, atualizado_em, base_id, codigo_origem) VALUES (?,?,?,?,?,?)',
+                                   ('Comp A', 'm2', agora, agora, a, 'SE:7')).lastrowid
+    m = c.get('/api/proprias/codigos').json()
+    ex = lambda nome, letra='I': m[f'{letra}{ids[nome]:04d}'][0]
+    assert ex('Servente A') == 'I0001' and ex('Pedreiro A') == 'I0002'
+    assert ex('Servente B') == 'I0001'                 # a mesma numeração em outra base
+    assert ex('Serviço sem código A') == 'I0003'       # sem código no SIENGE: o próximo número da base
+    assert ex('Comp A', 'P') == 'P0007'
+    assert m[f"I{ids['Servente B']:04d}"][1] == 'Numeração B'
+    novo = c.post('/api/proprias/insumos', json={'descricao': 'Insumo manual A', 'unidade': 'un', 'preco': 1, 'base_id': a}).json()
+    assert c.get('/api/proprias/codigos').json()[novo['codigo']][0] == 'I0004'  # item novo: o próximo número da base
+    achados = {(x.get('base_nome'), x.get('codigo_exib')) for x in c.get('/api/busca', params={'q': 'I0001 servente'}).json()['itens']}
+    assert {('Numeração A', 'I0001'), ('Numeração B', 'I0001')} <= achados  # a busca acha pelo número novo
+    copia = c.post(f'/api/proprias/bases/{a}/duplicar').json()
+    m2 = c.get('/api/proprias/codigos').json()
+    nums = sorted(v[0] for v in m2.values() if v[1] == copia['nome'])
+    assert nums == ['I0001', 'I0002', 'I0003', 'I0004', 'P0007']  # a cópia mantém os números da original

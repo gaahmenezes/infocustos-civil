@@ -311,6 +311,7 @@ def _calcular(c, oid):
         if i['base'] == 'PROPRIA':
             import proprias
             i['base_nome'] = proprias.base_do_codigo(i['codigo'])
+            i['codigo_exib'] = proprias.exibir(i['codigo'])
         if o['sem_complementares'] and i['custo_compl'] > 0:  # item sem encargo complementar fica com o custo que tem (sem arredondar de novo)
             i['custo_unit'] = r2(i['custo_cheio'] - i['custo_compl'])
         # sem BDI no item (BDI zero ou só no total), o preço é o próprio custo, com as casas que ele tiver
@@ -946,6 +947,13 @@ def _cab(ws, linha, nomes, larguras):
         ws.column_dimensions[get_column_letter(j)].width = w
 
 
+def _exib(base, codigo):
+    if base != 'PROPRIA':
+        return codigo
+    import proprias
+    return proprias.exibir(codigo)
+
+
 @router.get('/orcamentos/{oid}/exportar.xlsx')
 def exportar(oid: int):
     with orc() as c:
@@ -979,7 +987,7 @@ def exportar(oid: int):
         linha += 1
         for i in e['itens']:
             ws.cell(row=linha, column=1, value=i['numero'])
-            ws.cell(row=linha, column=2, value=i['codigo'])
+            ws.cell(row=linha, column=2, value=i.get('codigo_exib') or i['codigo'])
             ws.cell(row=linha, column=3, value=i.get('base_nome') or nome_propria if i['base'] == 'PROPRIA' else i['base'])
             ws.cell(row=linha, column=4, value=i['descricao']).alignment = Alignment(wrap_text=True, vertical='top')
             ws.cell(row=linha, column=5, value=i['unidade'])
@@ -1025,7 +1033,7 @@ def exportar(oid: int):
         _cab(s, 4, cab, [6, 9, 8, 66, 6, 13, 13, 15, 8, 9, 7])
         for k, l in enumerate(abc['linhas'], 5):
             unit = l.get('preco_unit', l.get('custo_unit'))
-            vals = [l['posicao'], l['codigo'], l['base'], l['descricao'], l['unidade'], l['quantidade'], unit, l[chave],
+            vals = [l['posicao'], _exib(l['base'], l['codigo']), l['base'], l['descricao'], l['unidade'], l['quantidade'], unit, l[chave],
                     l['percentual'], l['acumulado'], l['classe']]
             for j, v in enumerate(vals, 1):
                 cel = s.cell(row=k, column=j, value=v)

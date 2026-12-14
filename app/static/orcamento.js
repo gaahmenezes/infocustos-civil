@@ -807,7 +807,7 @@ function ligarBuscaInline(inp) {
       await abrirOrcamento(n.id, n); deslizar();
       const q = document.querySelector(`.qtd[data-item="${n.item_criado}"]`); if (q) { q.focus(); q.select(); }
       ORC.voltarBusca = String(n.item_criado);
-      avisar(`${VISTO}${esc(x.codigo)}/${esc(rotuloBase(x.base, x.codigo))} adicionado. Digite a quantidade e Enter para voltar à busca.`);
+      avisar(`${VISTO}${esc(exibCod(x.base, x.codigo))}/${esc(rotuloBase(x.base, x.codigo))} adicionado. Digite a quantidade e Enter para voltar à busca.`);
     } catch (err) { avisar(esc(err.message)); }
   }
 }

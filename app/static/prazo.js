@@ -61,7 +61,7 @@ window.desenharPrazo = async function (o) {
         <td class="desc">${esc(e.titulo)}</td><td class="num">${h ? `${horasFmt.format(h / prod)} h` : '—'}</td>
         <td class="num">—</td><td>${quem ? esc(nomes[quem] || quem) : ''}</td></tr>
       ${aberta ? its.map((i) => `<tr class="prz-item"><td class="n">${i.numero}</td>
-        <td class="desc"><span class="prz-cod">${esc(i.codigo)} · ${esc(rotuloBase(i.base, i.codigo))}</span> ${esc(i.descricao)}
+        <td class="desc"><span class="prz-cod">${esc(exibCod(i.base, i.codigo))} · ${esc(rotuloBase(i.base, i.codigo))}</span> ${esc(i.descricao)}
           <span class="prz-chips">${i.sem_dados ? 'Sem composição: não entra na conta.' : (i.principal ? przQuem(i, nomes) : 'Sem mão de obra em horas.')}</span></td>
         <td class="num">${i.principal ? `${horasFmt.format(przSoma(i.horas_prazo) / prod)} h` : '—'}</td><td class="num">${przHu(i, cfg)}</td><td>${i.principal ? esc(nomes[i.principal] || '') : ''}</td></tr>`).join('') : ''}</tbody>`;
   }).join('');

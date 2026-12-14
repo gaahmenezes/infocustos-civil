@@ -125,10 +125,19 @@ async function buscarJson(url) {
 // cada item próprio pertence a uma base com nome escolhido pela empresa: as respostas trazem esse nome (base_nome) e
 // ele fica guardado por código, para as etiquetas de qualquer tela mostrarem a base certa
 const BASE_DO_ITEM = new Map();
+// código mostrado de cada item próprio: o número dentro da sua base (I0001, P0001), que segue o código do SIENGE.
+// O código interno (o dos links e do banco) continua o mesmo.
+const COD_EXIB = new Map();
+const exibCod = (base, codigo) => (base === 'PROPRIA' || /^[PI]\d{4,}$/.test(codigo || '') ? COD_EXIB.get(codigo) || codigo : codigo);
+async function carregarCodigosProprios() {
+  try { const m = await buscarJson('/api/proprias/codigos'); COD_EXIB.clear(); for (const [k, [ex, nome]] of Object.entries(m)) { COD_EXIB.set(k, ex); BASE_DO_ITEM.set(k, nome); } }
+  catch (_) { /* sem a lista, a tela mostra o código interno */ }
+}
 function anotarBasesProprias(dado, prof = 0) {
   if (!dado || typeof dado !== 'object' || prof > 6) return dado;
   if (Array.isArray(dado)) { for (const x of dado) anotarBasesProprias(x, prof + 1); return dado; }
   if (dado.base_nome && dado.codigo && (dado.base === 'PROPRIA' || /^[PI]\d{4,}$/.test(dado.codigo))) BASE_DO_ITEM.set(dado.codigo, dado.base_nome);
+  if (dado.codigo_exib && dado.codigo) COD_EXIB.set(dado.codigo, dado.codigo_exib);
   for (const v of Object.values(dado)) if (v && typeof v === 'object') anotarBasesProprias(v, prof + 1);
   return dado;
 }
@@ -195,6 +204,7 @@ async function carregarReferencia() {
     try { estado.meses = {}; estado.ativas = null; ref = await api('/api/referencia'); } catch (e2) { $('#referencia').textContent = 'Base indisponível'; return; }
   }
   estado.ref = ref; estado.meses = { ...(ref.refs || { ORSE: ref.id, SINAPI: ref.id }) }; gravarMeses(); mostrarNomeBasePropria();
+  await carregarCodigosProprios();
   estado.ativas = ref.ativas || basesCarregadas();
   try { localStorage.setItem('infocustos-bases', JSON.stringify(estado.ativas)); } catch (_) { /* sem armazenamento */ }
   estado.mes = estado.meses.ORSE || ref.id;
@@ -435,7 +445,7 @@ async function desenharInicio() {
   $('#c-pesquisas-rod').innerHTML = HIST.pesquisas.length ? '<button type="button" data-limpar-hist="pesquisas">Limpar pesquisas</button>' : '';
   $('#c-abertos').innerHTML = HIST.abertos.length
     ? HIST.abertos.map((x) => `<li><a href="${rotaItem(x.tipo, esc(x.base), esc(x.codigo))}">
-        <span class="linha-1">${esc(x.descricao)}</span><span class="linha-2"><b>${esc(x.codigo)}</b> ${esc(x.base)} · ${x.tipo === 'servico' ? 'composição' : 'insumo'}${x.unidade ? `<span class="un">${unid(x.unidade)}</span>` : ''}</span></a></li>`).join('')
+        <span class="linha-1">${esc(x.descricao)}</span><span class="linha-2"><b>${esc(exibCod(x.base, x.codigo))}</b> ${esc(x.base)} · ${x.tipo === 'servico' ? 'composição' : 'insumo'}${x.unidade ? `<span class="un">${unid(x.unidade)}</span>` : ''}</span></a></li>`).join('')
     : `<li class="vazio-cartao"><svg viewBox="0 0 48 48" aria-hidden="true">${ICONES.relogio}</svg>O que você abrir fica aqui, para voltar com um clique.</li>`;
   $('#c-abertos-rod').innerHTML = HIST.abertos.length ? '<button type="button" data-limpar-hist="abertos">Limpar lista</button>' : '';
   const orcsP = api('/api/orcamentos');
@@ -569,8 +579,9 @@ const rotuloBase = (b, codigo) => (b === 'PROPRIA' ? (BASE_DO_ITEM.get(codigo) |
 function mostrarNomeBasePropria() { document.querySelectorAll('[data-nome-propria]').forEach((el) => { el.textContent = nomeBasePropria(); }); }
 function codigoBase(codigo, base, marcar) {
   const termo = marcar ? ($('#q').value || '').trim().replace(/^0+/, '') : '';
-  const semZeros = String(codigo).replace(/^0+/, '');
-  const num = termo && /^\d+$/.test(termo) && semZeros.startsWith(termo) ? `<mark>${esc(codigo)}</mark>` : esc(codigo);
+  const mostra = exibCod(base, codigo);
+  const semZeros = String(mostra).replace(/^0+/, '');
+  const num = termo && /^\d+$/.test(termo) && semZeros.startsWith(termo) ? `<mark>${esc(mostra)}</mark>` : esc(mostra);
   return `<span class="cb"><span class="cb-num">${num}</span><span class="cb-base cb-${esc(base)}">${esc(rotuloBase(base, codigo))}</span></span>`;
 }
 
@@ -578,7 +589,7 @@ function codigoBase(codigo, base, marcar) {
 // `mes`: abre a ficha no mês em que o item está (ex.: o mês do orçamento), e não no mês escolhido na consulta
 function codLink(tipo, base, codigo, mes) {
   const extra = !mes ? '' : (base === 'PROPRIA' ? `?refs=${encodeURIComponent(mes.refs || '')}` : `?ref=${encodeURIComponent(mes.ref || mes)}`) + (mes.orc ? `&orc=${mes.orc}` : '');
-  return `<a class="cb cb-p" href="${rotaItem(tipo, esc(base), esc(codigo))}${extra}"><span class="cb-num">${esc(codigo)}</span><span class="cb-base cb-${esc(base)}">${esc(rotuloBase(base, codigo))}</span></a>`;
+  return `<a class="cb cb-p" href="${rotaItem(tipo, esc(base), esc(codigo))}${extra}"><span class="cb-num">${esc(exibCod(base, codigo))}</span><span class="cb-base cb-${esc(base)}">${esc(rotuloBase(base, codigo))}</span></a>`;
 }
 
 function desenharLista(r) {

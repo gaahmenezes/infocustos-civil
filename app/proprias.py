@@ -65,12 +65,74 @@ _TRAVA = threading.RLock()
 NOME_PADRAO = 'Base própria'
 
 
+def num_sienge(origem):
+    """Número do código do SIENGE ("123", "SE:123", "123#detalhe"); None se o código não for um número."""
+    m = re.match(r'(?:SE:)?0*(\d{1,7})(?:#|$)', origem or '')
+    return int(m.group(1)) if m and int(m.group(1)) > 0 else None
+
+
+def numerar(c):
+    """Dá número aos itens que ainda não têm, dentro da sua base: primeiro os do SIENGE (o número do código, se estiver
+    livre na base), depois os outros, na ordem em que foram criados, a partir do maior número da base."""
+    for tabela in ('insumo_proprio', 'composicao_propria'):
+        if not c.execute(f'SELECT 1 FROM {tabela} WHERE numero IS NULL LIMIT 1').fetchone():
+            continue  # o caso comum: só leitura, sem travar o banco
+        linhas = [dict(r) for r in c.execute(f'SELECT id, base_id, codigo_origem, numero FROM {tabela} ORDER BY id').fetchall()]
+        usados, novos = {}, []
+        for x in linhas:
+            usados.setdefault(x['base_id'] or 1, set())
+            if x['numero']:
+                usados[x['base_id'] or 1].add(x['numero'])
+        pend = [x for x in linhas if not x['numero']]
+        for x in pend:
+            n, u = num_sienge(x['codigo_origem']), usados[x['base_id'] or 1]
+            if n and n not in u:
+                u.add(n); x['numero'] = n; novos.append(x)
+        for x in pend:
+            if not x['numero']:
+                u = usados[x['base_id'] or 1]
+                x['numero'] = max(u, default=0) + 1; u.add(x['numero']); novos.append(x)
+        for x in novos:
+            c.execute(f'UPDATE {tabela} SET numero = ? WHERE id = ?', (x['numero'], x['id']))
+
+
+def exib_comp(cp):
+    return f"P{cp['numero']:04d}" if cp.get('numero') else cod_comp(cp['id'])
+
+
+def exib_ins(i):
+    return f"I{i['numero']:04d}" if i.get('numero') else cod_ins(i['id'])
+
+
+def exibir(codigo):
+    """Código que a tela mostra para um item próprio (o número dentro da base), a partir do código interno."""
+    a = acervo()
+    try:
+        if (codigo or '').upper().startswith('P'):
+            x = a['comps'].get(id_de(codigo, 'P')); return exib_comp(x) if x else codigo
+        x = a['insumos'].get(id_de(codigo, 'I')); return exib_ins(x) if x else codigo
+    except HTTPException:
+        return codigo
+
+
+def mapa_codigos():
+    """Código interno -> [código mostrado, nome da base], de todos os itens próprios."""
+    a = acervo()
+    return {**{cod_comp(i): [exib_comp(x), nome_da_base(x.get('base_id'))] for i, x in a['comps'].items()},
+            **{cod_ins(i): [exib_ins(x), nome_da_base(x.get('base_id'))] for i, x in a['insumos'].items()}}
+
+
 def acervo():
     global _ACERVO
     a = _ACERVO
     if a is None:
         with _TRAVA:
             if _ACERVO is None:
+                try:
+                    with orc() as c:
+                        numerar(c)
+                except Exception:  # noqa: BLE001  (banco ocupado: numera na próxima leitura; a tela mostra o código interno)
+                    pass
                 with orc() as c:
                     comps = {r['id']: dict(r) for r in c.execute('SELECT * FROM composicao_propria').fetchall()}
                     itens = {}
@@ -114,6 +176,7 @@ def gravando():
     try:
         with orc() as c:
             yield c
+            numerar(c)  # itens novos ganham o número na mesma gravação (sem precisar de outra conexão depois)
     finally:
         invalidar()
 
@@ -256,7 +319,7 @@ class Calculo:
              'custo_equipamento': round(div['equip'], 4), 'custo_servico_terceiro': round(div['terc'], 4), 'divisao': fr,
              'itens_sem_preco': faltam, 'itens': itens, 'origem_base': cp['origem_base'] or '', 'origem_codigo': cp['origem_codigo'] or '',
              'atualizado_em': cp['atualizado_em'], 'fonte': 'PROPRIA', 'base_id': cp.get('base_id') or 1,
-             'base_nome': nome_da_base(cp.get('base_id')), 'codigo_origem': cp.get('codigo_origem') or '',
+             'base_nome': nome_da_base(cp.get('base_id')), 'codigo_exib': exib_comp(dict(cp)), 'codigo_origem': cp.get('codigo_origem') or '',
              'tipo_preco': tipo_preco, 'preco_composto': composto, 'proposta': cp.get('proposta') or '', 'data_proposta': cp.get('data_proposta') or '',
              'preco_informado': {k: float(cp.get(f'preco_inf_{k}') or 0.0) for k in ('mo', 'mat', 'equip', 'terc')},
              'es': round(es, 4), 'encargos_modo': 'empresa' if enc else 'base', 'encargos': enc,
@@ -371,7 +434,7 @@ def ficha_insumo(codigo):
         return {'base': BASE, 'codigo': cod_ins(i['id']), 'descricao': i['descricao'], 'unidade': i['unidade'], 'preco': i['preco'],
                 'tipo': i['tipo'], 'categoria': i['tipo'], 'grupo': i['grupo'] or 'Insumos próprios', 'marcador': '', 'referencia': None,
                 'data_preco': i['data_preco'] or '', 'fonte': i['fonte'] or '', 'usado_em': len(usos),
-                'base_id': i['base_id'] or 1, 'base_nome': nome_da_base(i['base_id']), 'codigo_origem': i['codigo_origem'] or '',
+                'base_id': i['base_id'] or 1, 'base_nome': nome_da_base(i['base_id']), 'codigo_exib': exib_ins(dict(i)), 'codigo_origem': i['codigo_origem'] or '',
                 'usos': [{'base': BASE, 'codigo': cod_comp(u['id']), 'descricao': u['descricao'], 'unidade': u['unidade'], 'qtd': u['qtd'],
                           'custo_total': (u['qtd'] * i['preco']) if i['preco'] is not None else None, 'preco_composicao': None} for u in usos]}
 
@@ -452,7 +515,7 @@ def buscar(q: str, tipo: str, refs: str, limite: int = 40, base_id=None):
             for cp in sorted(a['comps'].values(), key=lambda x: x['descricao']):
                 if ids is not None and (cp.get('base_id') or 1) not in ids:
                     continue
-                alvo = sem_acento(f"{cp['descricao']} {cod_comp(cp['id'])} {cp.get('codigo_origem') or ''}")
+                alvo = sem_acento(f"{cp['descricao']} {exib_comp(cp)} {cod_comp(cp['id'])} {cp.get('codigo_origem') or ''}")
                 if all(t in alvo for t in termos):
                     try:
                         comp = calc.composicao(cod_comp(cp['id']))
@@ -462,16 +525,16 @@ def buscar(q: str, tipo: str, refs: str, limite: int = 40, base_id=None):
                     out.append({'tipo': 'servico', 'base': BASE, 'codigo': comp['codigo'], 'descricao': cp['descricao'], 'unidade': cp['unidade'],
                                 'preco': comp['custo_total'], 'categoria': 'COMPOSIÇÃO PRÓPRIA', 'grupo': cp['grupo'] or 'Composições próprias',
                                 'tem_composicao': 1, 'usos': 0, 'pct_mo': d['mo'], 'pct_mat': d['mat'], 'pct_equip': d['equip'], 'pct_terc': d['terc'],
-                                'referencia': None, 'trecho': None, 'base_nome': nome_da_base(cp.get('base_id')), 'codigo_origem': cp.get('codigo_origem') or ''})
+                                'referencia': None, 'trecho': None, 'base_nome': nome_da_base(cp.get('base_id')), 'codigo_exib': exib_comp(dict(cp)), 'codigo_origem': cp.get('codigo_origem') or ''})
         if tipo in ('todos', 'insumo'):
             for i in sorted(a['insumos'].values(), key=lambda x: x['descricao']):
                 if ids is not None and (i.get('base_id') or 1) not in ids:
                     continue
-                if all(t in sem_acento(f"{i['descricao']} {cod_ins(i['id'])} {i.get('codigo_origem') or ''}") for t in termos):
+                if all(t in sem_acento(f"{i['descricao']} {exib_ins(i)} {cod_ins(i['id'])} {i.get('codigo_origem') or ''}") for t in termos):
                     out.append({'tipo': 'insumo', 'base': BASE, 'codigo': cod_ins(i['id']), 'descricao': i['descricao'], 'unidade': i['unidade'],
                                 'preco': i['preco'], 'categoria': i['tipo'], 'grupo': i.get('grupo') or 'Insumos próprios', 'tem_composicao': 0, 'usos': 0,
                                 'pct_mo': None, 'pct_mat': None, 'pct_equip': None, 'pct_terc': None, 'referencia': None, 'trecho': None,
-                                'base_nome': nome_da_base(i.get('base_id')), 'codigo_origem': i.get('codigo_origem') or ''})
+                                'base_nome': nome_da_base(i.get('base_id')), 'codigo_exib': exib_ins(dict(i)), 'codigo_origem': i.get('codigo_origem') or ''})
     return out[:limite]
 
 
@@ -558,11 +621,11 @@ def listar(refs: str = '', base_id: Optional[int] = None):
             comps.append({'codigo': cod_comp(cp['id']), 'descricao': cp['descricao'], 'unidade': cp['unidade'], 'grupo': cp['grupo'] or '',
                           'custo_total': total, 'qtd_itens': n, 'itens_sem_preco': faltam, 'atualizado_em': cp['atualizado_em'],
                           'origem_base': cp['origem_base'] or '', 'origem_codigo': cp['origem_codigo'] or '',
-                          'base_id': cp.get('base_id') or 1, 'base_nome': nome_da_base(cp.get('base_id')), 'codigo_origem': cp.get('codigo_origem') or '',
+                          'base_id': cp.get('base_id') or 1, 'base_nome': nome_da_base(cp.get('base_id')), 'codigo_exib': exib_comp(dict(cp)), 'codigo_origem': cp.get('codigo_origem') or '',
                           'divisao': div, 'tipo_preco': cp.get('tipo_preco') or 'composto'})
         ins = [{'codigo': cod_ins(i['id']), 'descricao': i['descricao'], 'unidade': i['unidade'], 'tipo': i['tipo'], 'preco': i['preco'],
                 'data_preco': i['data_preco'] or '', 'fonte': i['fonte'] or '', 'atualizado_em': i['atualizado_em'],
-                'base_id': i.get('base_id') or 1, 'base_nome': nome_da_base(i.get('base_id')), 'codigo_origem': i.get('codigo_origem') or '',
+                'base_id': i.get('base_id') or 1, 'base_nome': nome_da_base(i.get('base_id')), 'codigo_exib': exib_ins(dict(i)), 'codigo_origem': i.get('codigo_origem') or '',
                 'grupo': i.get('grupo') or ''}
                for i in sorted(a['insumos'].values(), key=lambda x: x['descricao']) if not base_id or (i.get('base_id') or 1) == base_id]
         return {'composicoes': comps, 'insumos': ins, 'nome_base': a['nome'], 'bases': lista_bases()}
@@ -603,6 +666,12 @@ def lista_bases():
         n_ins[x.get('base_id') or 1] = n_ins.get(x.get('base_id') or 1, 0) + 1
     return [{'id': b['id'], 'nome': b['nome'], 'descricao': b.get('descricao') or '', 'composicoes': n_comp.get(b['id'], 0),
              'insumos': n_ins.get(b['id'], 0)} for b in a['bases'].values()]
+
+
+@router.get('/proprias/codigos')
+def codigos():
+    """Código interno de cada item próprio -> [código mostrado (o número dentro da base), nome da base]."""
+    return mapa_codigos()
 
 
 @router.get('/proprias/bases')
