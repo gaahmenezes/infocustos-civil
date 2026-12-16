@@ -1288,3 +1288,25 @@ document.addEventListener('toggle', (e) => {
   const r2 = l.getBoundingClientRect();
   if (r2.left < 8) { l.style.right = 'auto'; l.style.left = `${8 - m.getBoundingClientRect().left}px`; }
 }, true);
+
+// cabeçalho: se o menu não cabe numa linha ao lado da marca e das datas, ele desce inteiro para a segunda linha
+(function () {
+  const raiz = document.documentElement; let pedido = 0;
+  function encaixar() {
+    pedido = 0;
+    const abas = document.querySelector('.cabecalho .abas'), dir = document.querySelector('.cabecalho .cab-direita');
+    raiz.classList.remove('cab-duas');
+    if (!abas || !dir || getComputedStyle(abas).display === 'none') return;
+    const ultimo = abas.lastElementChild; if (!ultimo) return;
+    const a = ultimo.getBoundingClientRect(), d = dir.getBoundingClientRect(), primeiro = abas.firstElementChild.getBoundingClientRect();
+    const mesmaLinha = Math.abs(a.top - d.top) < 30;
+    const passa = abas.scrollWidth > abas.clientWidth + 1 || Math.abs(a.top - primeiro.top) > 4 || (mesmaLinha && a.right > d.left - 8);
+    if (passa) raiz.classList.add('cab-duas');
+  }
+  const pedir = () => { if (!pedido) pedido = requestAnimationFrame(encaixar); };
+  addEventListener('resize', pedir);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(pedir);
+  const ref = document.getElementById('referencia');
+  if (ref && window.ResizeObserver) new ResizeObserver(pedir).observe(ref);
+  pedir();
+})();

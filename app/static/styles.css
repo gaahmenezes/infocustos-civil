@@ -2913,3 +2913,35 @@ tr.arrastando td { opacity: 1; background: var(--superficie-3, var(--superficie)
 
 /* item de base própria no relatório: só o selo, numa linha, dentro da coluna do código */
 .rel-tabela .rel-cod.rel-cod-propria span { display: inline; margin-left: 0; white-space: nowrap; font-size: 6pt; letter-spacing: 0.02em; }
+
+/* ===================== tabela da composição sempre dentro do cartão =====================
+   Colunas de largura fixa e a descrição com o resto: nenhum conteúdo (nome de base comprido,
+   palavra sem espaço, número grande) empurra a tabela para fora do cartão. */
+@media (min-width: 601px) {
+  .arvore { table-layout: fixed; }
+  .arvore > thead > tr > th:nth-child(1) { width: 196px; }
+  .arvore > thead > tr > th.col-unit { width: 52px; }
+  .arvore > thead > tr > th.col-coef { width: 104px; }
+  .arvore > thead > tr > th:nth-child(5), .arvore > thead > tr > th:nth-child(6) { width: 100px; }
+  .arvore > thead > tr > th.col-peso { width: 128px; }
+  .arvore td { overflow-wrap: anywhere; }
+  .arvore td.num, .arvore td.col-peso { overflow-wrap: normal; }
+  .arvore td.cod { white-space: normal; }
+  .arvore td.cod .cb-p { display: inline-flex; flex-wrap: wrap; row-gap: 3px; max-width: 100%; }
+  .arvore td.cod .cb-base { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (min-width: 601px) and (max-width: 900px) {
+  .arvore > thead > tr > th:nth-child(1) { width: 150px; }
+  .arvore > thead > tr > th.col-coef { width: 88px; }
+  .arvore > thead > tr > th:nth-child(5), .arvore > thead > tr > th:nth-child(6) { width: 88px; }
+}
+
+/* ===================== cabeçalho: o menu nunca quebra no meio =====================
+   O menu fica numa linha só. Quando não cabe ao lado da marca e das datas (qualquer largura,
+   zoom ou fonte), o script põe a classe cab-duas e o menu desce inteiro para a segunda linha. */
+.abas { flex-wrap: nowrap; min-width: 0; }
+html.cab-duas { --topo: 102px; }
+@media (min-width: 761px) {
+  html.cab-duas .cabecalho { grid-template-columns: auto 1fr; height: 102px; padding: 8px 20px; row-gap: 6px; align-content: center; }
+  html.cab-duas .abas { grid-column: 1 / -1; grid-row: 2; }
+}
