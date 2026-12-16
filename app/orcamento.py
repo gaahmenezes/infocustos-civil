@@ -1060,7 +1060,6 @@ def exportar(oid: int):
     with orc() as c:
         o = calcular(c, oid)
     import proprias
-    nome_propria = proprias.nome_base()
     wb = Workbook()
     ws = wb.active; ws.title = 'Orçamento'
     ws['A1'] = o['nome']; ws['A1'].font = Font(bold=True, size=14)
@@ -1088,8 +1087,9 @@ def exportar(oid: int):
         linha += 1
         for i in e['itens']:
             ws.cell(row=linha, column=1, value=i['numero'])
-            ws.cell(row=linha, column=2, value=i.get('codigo_exib') or i['codigo'])
-            ws.cell(row=linha, column=3, value=i.get('base_nome') or nome_propria if i['base'] == 'PROPRIA' else i['base'])
+            if i['base'] != 'PROPRIA':  # item próprio: sem código nem base no relatório
+                ws.cell(row=linha, column=2, value=i.get('codigo_exib') or i['codigo'])
+                ws.cell(row=linha, column=3, value=i['base'])
             ws.cell(row=linha, column=4, value=i['descricao']).alignment = Alignment(wrap_text=True, vertical='top')
             ws.cell(row=linha, column=5, value=i['unidade'])
             ws.cell(row=linha, column=6, value=i['quantidade']).number_format = '#,##0.00'
@@ -1134,7 +1134,8 @@ def exportar(oid: int):
         _cab(s, 4, cab, [6, 9, 8, 66, 6, 13, 13, 15, 8, 9, 7])
         for k, l in enumerate(abc['linhas'], 5):
             unit = l.get('preco_unit', l.get('custo_unit'))
-            vals = [l['posicao'], _exib(l['base'], l['codigo']), l['base'], l['descricao'], l['unidade'], l['quantidade'], unit, l[chave],
+            propria = l['base'] == 'PROPRIA'
+            vals = [l['posicao'], None if propria else _exib(l['base'], l['codigo']), None if propria else l['base'], l['descricao'], l['unidade'], l['quantidade'], unit, l[chave],
                     l['percentual'], l['acumulado'], l['classe']]
             for j, v in enumerate(vals, 1):
                 cel = s.cell(row=k, column=j, value=v)

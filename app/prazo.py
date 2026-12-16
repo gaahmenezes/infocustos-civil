@@ -238,7 +238,7 @@ def exportar(oid: int, produtividade: float = Query(100, gt=0, le=300)):
             linha += 1
             h = sum(i['horas_prazo'].values()) * f
             ws.cell(row=linha, column=1, value=i['numero'])
-            ws.cell(row=linha, column=2, value=('   ' * e['nivel']) + f"{orc_mod._exib(i['base'], i['codigo'])} {i['descricao']}").alignment = Alignment(wrap_text=True)
+            ws.cell(row=linha, column=2, value=('   ' * e['nivel']) + (i['descricao'] if i['base'] == 'PROPRIA' else f"{orc_mod._exib(i['base'], i['codigo'])} {i['descricao']}")).alignment = Alignment(wrap_text=True)
             ws.cell(row=linha, column=3, value=round(h, 2)).number_format = '#,##0.00'
             if i['principal'] and i['quantidade']:
                 ws.cell(row=linha, column=4, value=round(h / i['quantidade'], 4)).number_format = '0.0000'
