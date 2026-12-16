@@ -2910,3 +2910,6 @@ tr.arrastando td { opacity: 1; background: var(--superficie-3, var(--superficie)
 @media (prefers-reduced-motion: no-preference) {
   #detalhe[data-entrada] > * { animation: entra-tela var(--t-entrada) var(--suave) both; }
 }
+
+/* item de base própria no relatório: só o selo, numa linha, dentro da coluna do código */
+.rel-tabela .rel-cod.rel-cod-propria span { display: inline; margin-left: 0; white-space: nowrap; font-size: 6pt; letter-spacing: 0.02em; }

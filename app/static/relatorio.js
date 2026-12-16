@@ -1,6 +1,6 @@
-// código e base no relatório: só para as bases oficiais (ORSE, SINAPI, SICRO); item próprio fica sem
+// código e base no relatório: bases oficiais (ORSE, SINAPI, SICRO) com código; item próprio só com "BASE PRÓPRIA"
 function relCod(i) {
-  return i.base === 'PROPRIA' ? '<td class="rel-cod"></td>'
+  return i.base === 'PROPRIA' ? '<td class="rel-cod rel-cod-propria"><span>BASE PRÓPRIA</span></td>'
     : `<td class="rel-cod">${esc(exibCod(i.base, i.codigo))}<span>${esc(rotuloBase(i.base, i.codigo))}</span></td>`;
 }
 

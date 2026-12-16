@@ -1087,9 +1087,11 @@ def exportar(oid: int):
         linha += 1
         for i in e['itens']:
             ws.cell(row=linha, column=1, value=i['numero'])
-            if i['base'] != 'PROPRIA':  # item próprio: sem código nem base no relatório
+            if i['base'] != 'PROPRIA':  # item próprio: sem código, só "BASE PRÓPRIA"
                 ws.cell(row=linha, column=2, value=i.get('codigo_exib') or i['codigo'])
                 ws.cell(row=linha, column=3, value=i['base'])
+            else:
+                ws.cell(row=linha, column=3, value='BASE PRÓPRIA')
             ws.cell(row=linha, column=4, value=i['descricao']).alignment = Alignment(wrap_text=True, vertical='top')
             ws.cell(row=linha, column=5, value=i['unidade'])
             ws.cell(row=linha, column=6, value=i['quantidade']).number_format = '#,##0.00'
@@ -1135,7 +1137,7 @@ def exportar(oid: int):
         for k, l in enumerate(abc['linhas'], 5):
             unit = l.get('preco_unit', l.get('custo_unit'))
             propria = l['base'] == 'PROPRIA'
-            vals = [l['posicao'], None if propria else _exib(l['base'], l['codigo']), None if propria else l['base'], l['descricao'], l['unidade'], l['quantidade'], unit, l[chave],
+            vals = [l['posicao'], None if propria else _exib(l['base'], l['codigo']), 'BASE PRÓPRIA' if propria else l['base'], l['descricao'], l['unidade'], l['quantidade'], unit, l[chave],
                     l['percentual'], l['acumulado'], l['classe']]
             for j, v in enumerate(vals, 1):
                 cel = s.cell(row=k, column=j, value=v)
