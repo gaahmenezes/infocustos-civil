@@ -2945,3 +2945,26 @@ html.cab-duas { --topo: 102px; }
   html.cab-duas .cabecalho { grid-template-columns: auto 1fr; height: 102px; padding: 8px 20px; row-gap: 6px; align-content: center; }
   html.cab-duas .abas { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* ===================== editor da composição própria: tabela sempre dentro do cartão ===================== */
+@media (min-width: 901px) {
+  .prop-tabela { table-layout: fixed; width: 100%; }
+  .prop-tabela > thead > tr > th:nth-child(1) { width: 34px; }
+  .prop-tabela > thead > tr > th:nth-child(2) { width: 180px; }
+  .prop-tabela > thead > tr > th:nth-child(4) { width: 48px; }
+  .prop-tabela > thead > tr > th:nth-child(5), .prop-tabela > thead > tr > th:nth-child(6) { width: 112px; }
+  .prop-tabela > thead > tr > th:nth-child(7) { width: 92px; }
+  .prop-tabela > thead > tr > th:nth-child(8) { width: 64px; }
+  .prop-tabela > thead > tr > th:nth-child(9) { width: 112px; }
+  .prop-tabela td { overflow-wrap: anywhere; }
+  .prop-tabela td.num, .prop-tabela td.ctrl { overflow-wrap: normal; }
+  .prop-tabela td.cod { white-space: normal; }
+  .prop-tabela td.cod .cb-p { display: inline-flex; flex-wrap: wrap; row-gap: 3px; max-width: 100%; }
+  .prop-tabela td.cod .cb-base { max-width: 100%; }
+  .prop-tabela input.qtd, .prop-tabela input.prop-preco-ins { width: 100%; max-width: 96px; }
+}
+/* o texto só para leitor de tela do cabeçalho "Ações" ficava fora da área que rola e empurrava a página para o lado */
+@media (min-width: 761px) and (max-width: 1199px) { .planilha.planilha-orc { position: relative; } }
+@media (min-width: 601px) {
+  .arvore td.cod .cb-base, .prop-tabela td.cod .cb-base { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

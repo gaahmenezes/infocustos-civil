@@ -264,3 +264,22 @@ def test_detalhe_do_sienge_entra_na_descricao_quando_falta():
     assert d['924#cpvari'] == 'Cimento / Detalhe: CP-V ARI'      # já tinha: não muda
     with proprias.gravando() as g:
         g.execute("DELETE FROM insumo_proprio WHERE codigo_origem LIKE '924#%'")
+
+
+def test_detalhe_repetido_sai_da_descricao():
+    import proprias
+    desc = 'Tela aço soldada nervurada / Detalhe: CA-60, Q-61, malha 15x15cm, ferro 3.4mm, painel 2,45x6,0m, (0,97kg/m²), Telcon ou similar'
+    det = 'ca60q61malha15x15cmferro34mmpainel245x60m097kgmtelconousimilar'
+    with proprias.gravando() as g:
+        # como ficou depois da transcrição antiga: o detalhe repetido no fim, em maiúsculas e grudado
+        g.execute("INSERT INTO insumo_proprio (descricao, unidade, tipo, preco, codigo_origem) VALUES (?, ?, ?, ?, ?)",
+                  (f'{desc} / Detalhe: {det.upper()}', 'm2', 'MATERIAL', 7.39, f'3618#{det}'))
+        # transcrição legítima (o detalhe faltava): fica
+        g.execute("INSERT INTO insumo_proprio (descricao, unidade, tipo, preco, codigo_origem) VALUES (?, ?, ?, ?, ?)",
+                  ('Areia / Detalhe: GROSSA', 'm3', 'MATERIAL', 120, '25#grossa'))
+    with proprias.orc() as l:
+        d = {r['codigo_origem']: r['descricao'] for r in l.execute("SELECT codigo_origem, descricao FROM insumo_proprio WHERE codigo_origem IN (?, ?)", (f'3618#{det}', '25#grossa'))}
+    assert d[f'3618#{det}'] == desc
+    assert d['25#grossa'] == 'Areia / Detalhe: GROSSA'
+    with proprias.gravando() as g:
+        g.execute("DELETE FROM insumo_proprio WHERE codigo_origem IN (?, ?)", (f'3618#{det}', '25#grossa'))

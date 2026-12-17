@@ -6,6 +6,7 @@ base. Trocar o mês da SINAPI atualiza todas as composições próprias que usam
 
 Códigos: composição própria P0001, P0002...; insumo próprio I0001, I0002... (base "PROPRIA").
 """
+import difflib
 import json
 import contextvars
 import re
@@ -101,15 +102,38 @@ def _chave(t):
     return re.sub(r'[^a-z0-9]+', '', t)
 
 
+def _tem_detalhe(descricao, det):
+    """A descrição já traz o detalhe do SIENGE? Compara sem acento, espaço nem pontuação e aceita pequenas
+    diferenças de escrita (m² x m, 3.4 x 3,4): o detalhe gravado na referência perde esses sinais."""
+    d, k = _chave(descricao), _chave(det)
+    if not k or k in d:
+        return True
+    partes = re.split(r'/\s*detalhe\s*:', descricao or '', flags=re.I)
+    trecho = _chave(partes[-1]) if len(partes) > 1 else ''
+    if trecho and difflib.SequenceMatcher(None, trecho, k).ratio() >= 0.8:
+        return True
+    m = difflib.SequenceMatcher(None, d, k, autojunk=False).find_longest_match(0, len(d), 0, len(k))
+    return m.size >= 0.85 * len(k)
+
+
 def transcrever_detalhes(c):
     """Insumo do SIENGE com variação (código#detalhe): o detalhe tem de estar na descrição, já que a tela não mostra
-    mais a referência do SIENGE. Quando falta, entra no fim como " / Detalhe: ...". Uma vez feito, a consulta não acha mais nada."""
+    mais a referência do SIENGE. Quando falta, entra no fim como " / Detalhe: ...".
+    Também desfaz a transcrição repetida: se o fim " / Detalhe: XXXX" foi acrescentado por aqui e o resto da
+    descrição já trazia o mesmo detalhe (escrito de outro jeito), o acréscimo sai."""
     linhas = c.execute("SELECT id, descricao, codigo_origem FROM insumo_proprio WHERE codigo_origem LIKE '%#%'").fetchall()
     for r in linhas:
         det = str(r['codigo_origem']).split('#', 1)[1].strip()
-        if not det or _chave(det) in _chave(r['descricao']):
+        desc = str(r['descricao'] or '')
+        if not det:
             continue
-        c.execute('UPDATE insumo_proprio SET descricao = ? WHERE id = ?', (f"{r['descricao']} / Detalhe: {det.upper()}"[:400], r['id']))
+        sufixo = f' / Detalhe: {det.upper()}'
+        if desc.endswith(sufixo) and _tem_detalhe(desc[:-len(sufixo)], det):
+            c.execute('UPDATE insumo_proprio SET descricao = ? WHERE id = ?', (desc[:-len(sufixo)], r['id']))
+            continue
+        if _tem_detalhe(desc, det):
+            continue
+        c.execute('UPDATE insumo_proprio SET descricao = ? WHERE id = ?', (f"{desc}{sufixo}"[:400], r['id']))
 
 
 def exib_comp(cp):
