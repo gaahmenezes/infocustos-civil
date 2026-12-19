@@ -204,6 +204,7 @@ window.desenharPrazo = async function (o) {
     <h3 class="prz-tit">Profissionais</h3>
     <table class="planilha prz-tab"><thead><tr><th>Profissional</th><th class="num">Horas dos serviços que define</th><th></th></tr></thead><tbody>${linhasProf}</tbody></table>
     ${dados.acompanham && dados.acompanham.length ? `<p class="fonte">Acompanham, sem entrar na conta: ${dados.acompanham.map((p) => `${esc(p.nome)} ${horasFmt.format(p.horas_todas / prod)} h`).join(' · ')}. Servente e ajudante só contam nos serviços sem profissional.</p>` : ''}
+    ${dados.fora_producao && dados.fora_producao.length ? `<p class="fonte">Insumos de produção fora do cálculo (pagos pelo que produzem, não entram nas horas nem na equipe): ${dados.fora_producao.map(esc).join(' · ')}.</p>` : ''}
     ${dados.mensais.length ? `<p class="fonte">Acompanhamento, em meses, fora da conta: ${dados.mensais.map((p) => `${esc(p.nome)} ${num2.format(p.meses)} ${p.meses >= 2 ? 'meses' : 'mês'}`).join(' · ')}.</p>` : ''}
     <div class="prz-tit-linha"><h3 class="prz-tit">Horas por etapa e por serviço</h3><button type="button" class="link-acao" data-prz-todos>${PRZ.servicos ? 'Esconder os serviços' : 'Mostrar os serviços de todas'}</button></div>
     <table class="planilha prz-tab prz-etapas"><thead><tr><th>Item</th><th>Etapa e serviço</th><th class="num">Horas de quem define</th><th class="num">Horas por unidade</th><th>Quem define</th></tr></thead>${linhasEtapa}</table>
@@ -226,7 +227,7 @@ function przFolhaProd(dados, fator) {
   const etapa = new Map(dados.etapas.map((e) => [e.id, e]));
   const tipo = obra.tipologia ? `${NOME_TIPO[obra.tipologia]}${obra.repeticao.length ? `: ${obra.repeticao.map((x) => `${x.n.toLocaleString('pt-BR')} ${x.n === 1 ? x.nome : x.plural}`).join(', ')}` : ''}` : 'não informada';
   return `<h3>Produtividade por serviço</h3>
-    <p class="rel-nota">Tipologia ${esc(tipo)}. Jornada de ${qtdFmt.format(obra.jornada)} h por dia útil. A equipe de cada profissional sai do prazo: horas dele ÷ (prazo × jornada), arredondado para cima.</p>
+    <p class="rel-nota">Tipologia ${esc(tipo)}. Jornada de ${qtdFmt.format(obra.jornada)} h por dia útil. A equipe de cada profissional sai do prazo: horas dele ÷ (prazo × jornada), arredondado para cima.${dados.fora_producao && dados.fora_producao.length ? ` Insumos de produção fora do cálculo: ${dados.fora_producao.map(esc).join(', ')}.` : ''}</p>
     <table class="rel-tabela rel-prz-prod"><thead><tr><th>Item</th><th>Serviço</th><th class="num">Quant.</th><th class="num">Prazo</th><th>Índice e equipe</th><th class="num">Por dia</th><th class="num">Por hora</th><th>Resultado</th></tr></thead>
       <tbody>${its.map((i) => { const sd = przSaidas(i, obra, fator, nomes); const e = etapa.get(i.etapa_id);
         return `<tr><td class="n">${i.numero}</td><td>${esc(i.descricao)}${e ? `<span class="rel-prz-chips">${esc(e.numero)} ${esc(e.titulo)}</span>` : ''}${sd.rep ? `<span class="rel-prz-chips">${sd.rep}</span>` : ''}</td>

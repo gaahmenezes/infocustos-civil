@@ -43,8 +43,20 @@ def profissional(descricao):
     return _sem_acento(nome.lower()), nome
 
 
+_PRODUCAO = re.compile(r'produ[cç][aã]o', re.I)
+
+
+def eh_producao(descricao):
+    """Insumo de mão de obra por produção (ex.: "Pedreiro produção", "Servente - produção"): pago pelo que produz,
+    não entra nas horas, na equipe nem no prazo."""
+    return bool(_PRODUCAO.search(_sem_acento(descricao or '')) or _PRODUCAO.search(descricao or ''))
+
+
 def _somar(destino, descricao, unidade, qtd):
     if not qtd:
+        return
+    if eh_producao(descricao):  # fica registrado à parte (chave com ~), só para a tela dizer o que saiu da conta
+        destino.setdefault('~' + profissional(descricao)[0], {'nome': profissional(descricao)[1], 'h': 0.0, 'mes': 0.0, 'fora': True})
         return
     chave, nome = profissional(descricao)
     un = (unidade or '').strip().lower()
@@ -135,7 +147,7 @@ def principal(horas):
 
 def mao_de_obra(o):
     """Horas por item, por etapa (com o que está dentro) e por profissional, do orçamento já calculado `o`."""
-    profs, itens, sem_dados = {}, [], 0
+    profs, itens, sem_dados, fora = {}, [], 0, set()
     por_etapa = defaultdict(lambda: defaultdict(float))
     prazo_etapa = defaultdict(lambda: defaultdict(float))  # só as horas de quem define o prazo de cada serviço
     with orc_mod._base_conn() as b:
@@ -147,7 +159,9 @@ def mao_de_obra(o):
                 horas, base_ind, editado = {}, {}, {}
                 q = i['quantidade'] or 0
                 ind = _equipe(i.get('indice_prof'))  # índice editado na simulação: troca as horas do profissional
-                for k, v in (h or {}).items():
+                for k, v in list((h or {}).items()):
+                    if v.get('fora'):
+                        fora.add(v['nome']); continue
                     p = profs.setdefault(k, {'chave': k, 'nome': v['nome'], 'horas': 0.0, 'meses': 0.0, 'horas_prazo': 0.0})
                     hk = v['h']
                     if hk and q > 0:
@@ -189,7 +203,7 @@ def mao_de_obra(o):
     return {'profissionais': [p for p in lista if p['horas'] > 0],
             'acompanham': [p for p in lista if p['horas'] == 0 and p['horas_todas'] > 0],
             'mensais': [p for p in lista if p['meses'] > 0 and p['horas_todas'] == 0],
-            'etapas': etapas, 'itens': itens, 'sem_dados': sem_dados, 'obra': obra(o),
+            'etapas': etapas, 'itens': itens, 'sem_dados': sem_dados, 'obra': obra(o), 'fora_producao': sorted(fora),
             'horas_total': round(sum(p['horas'] for p in lista), 2),
             'horas_todas': round(sum(p['horas_todas'] for p in lista), 2)}
 

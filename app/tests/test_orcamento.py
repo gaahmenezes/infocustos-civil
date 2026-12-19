@@ -383,3 +383,23 @@ def test_indice_editavel_e_salvo_na_composicao_propria():
         c.delete(f"/api/orcamentos/{o['id']}")
         if o2:
             c.delete(f"/api/orcamentos/{o2['id']}")
+
+
+def test_insumos_de_producao_ficam_fora_da_mao_de_obra():
+    import prazo
+    assert prazo.eh_producao('PEDREIRO PRODUÇÃO') and prazo.eh_producao('Servente - producao') and not prazo.eh_producao('Pedreiro')
+    bid = c.post('/api/proprias/bases', json={'nome': 'Base produção'}).json()['id']
+    mk = lambda d: c.post('/api/proprias/insumos', json={'descricao': d, 'unidade': 'h', 'tipo': 'MAO_DE_OBRA', 'preco': 10.0, 'base_id': bid}).json()['codigo']
+    ped, ped_p, ser_p = mk('Pedreiro'), mk('Pedreiro produção'), mk('Servente - produção')
+    k = c.post('/api/proprias/composicoes', json={'descricao': 'Alvenaria produção', 'unidade': 'm2', 'base_id': bid}).json()['codigo']
+    for cod, q in ((ped, 0.5), (ped_p, 0.8), (ser_p, 0.6)):
+        c.post(f'/api/proprias/composicoes/{k}/itens', json={'tipo': 'insumo', 'base': 'PROPRIA', 'codigo': cod, 'qtd': q})
+    o = c.post('/api/orcamentos', json={'nome': 'Produção', 'bdi': 0}).json()
+    try:
+        o = c.post(f"/api/orcamentos/{o['id']}/itens", json={'tipo': 'servico', 'base': 'PROPRIA', 'codigo': k, 'quantidade': 100}).json()
+        d = c.get(f"/api/orcamentos/{o['id']}/mao-de-obra").json()
+        assert list(d['itens'][0]['horas'].values()) == [50]  # só o pedreiro por hora
+        assert d['fora_producao'] == ['Pedreiro produção', 'Servente - produção']
+        assert o['custo_total'] == 1900.0  # o custo continua com todos os insumos
+    finally:
+        c.delete(f"/api/orcamentos/{o['id']}")
