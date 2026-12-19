@@ -5,6 +5,7 @@ senão SQLite em ORCAMENTOS_DB (padrão app/orcamentos.sqlite).
 A base de preços (ORSE/SINAPI) é só leitura.
 """
 import io
+import json
 import os
 import threading
 from collections import defaultdict
@@ -118,7 +119,7 @@ class NovoItem(BaseModel):
 
 class EdicaoItem(BaseModel):
     quantidade: Optional[float] = Field(None, ge=0)
-    equipe: Optional[float] = Field(None, ge=0, le=10000)      # pessoas na equipe do serviço; 0 = apagar
+    equipe_prof: Optional[dict[str, float]] = Field(None, max_length=40)  # pessoas de cada profissional da composição; {} = apagar
     prazo_dias: Optional[float] = Field(None, ge=0, le=10000)  # prazo de entrega do serviço em dias úteis; 0 = apagar
     etapa_id: Optional[int] = None
     ordem: Optional[int] = None
@@ -569,9 +570,9 @@ def duplicar(oid: int):
             mapa[e['id']] = eid
             for i in e['itens']:
                 c.execute('''INSERT INTO item (orcamento_id, etapa_id, ordem, tipo, base, codigo, descricao, unidade, quantidade, custo_unit, referencia,
-                                               equipe, prazo_dias)
+                                               equipe_prof, prazo_dias)
                     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)''', (novo, eid, i['ordem'], i['tipo'], i['base'], i['codigo'], i['descricao'],
-                                                     i['unidade'], i['quantidade'], i['custo_cheio'], i['referencia'], i.get('equipe'), i.get('prazo_dias')))
+                                                     i['unidade'], i['quantidade'], i['custo_cheio'], i['referencia'], i.get('equipe_prof') or '', i.get('prazo_dias')))
         return calcular(c, novo)
 
 
@@ -859,10 +860,16 @@ def editar_item(iid: int, d: EdicaoItem):
             raise HTTPException(404, 'Item não encontrado.')
         if d.quantidade is not None:
             c.execute('UPDATE item SET quantidade = ? WHERE id = ?', (d.quantidade, iid))
-        for campo in ('equipe', 'prazo_dias'):
-            v = getattr(d, campo)
-            if v is not None:
-                c.execute(f'UPDATE item SET {campo} = ? WHERE id = ?', (v or None, iid))
+        if d.prazo_dias is not None:
+            c.execute('UPDATE item SET prazo_dias = ? WHERE id = ?', (d.prazo_dias or None, iid))
+        if d.equipe_prof is not None:
+            eq = {}
+            for k, v in d.equipe_prof.items():
+                if not (0 <= v <= 10000) or len(k) > 80:
+                    raise HTTPException(422, 'Equipe inválida: informe de 0 a 10.000 pessoas por profissional.')
+                if v:
+                    eq[k] = v
+            c.execute('UPDATE item SET equipe_prof = ? WHERE id = ?', (json.dumps(eq, ensure_ascii=False) if eq else '', iid))
         if d.etapa_id is not None and d.etapa_id != i['etapa_id']:
             if not c.execute('SELECT 1 FROM etapa WHERE id = ? AND orcamento_id = ?', (d.etapa_id, i['orcamento_id'])).fetchone():
                 raise HTTPException(404, 'Etapa não encontrada neste orçamento.')

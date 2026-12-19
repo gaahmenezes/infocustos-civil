@@ -120,8 +120,9 @@ COLUNAS_NOVAS = (('orcamento', 'sem_complementares', 'INTEGER NOT NULL DEFAULT 0
                  ('orcamento', 'aptos_pavimento', 'INTEGER'),
                  ('orcamento', 'unidades', 'INTEGER'),
                  ('orcamento', 'jornada', 'DOUBLE PRECISION'),
-                 # produtividade de cada serviço: equipe (pessoas, todos os profissionais) e prazo de entrega em dias úteis
-                 ('item', 'equipe', 'DOUBLE PRECISION'),
+                 # produtividade de cada serviço: equipe por profissional da composição ({"pedreiro": 2, "servente": 1}, em JSON)
+                 # e prazo de entrega em dias úteis
+                 ('item', 'equipe_prof', "TEXT DEFAULT ''"),
                  ('item', 'prazo_dias', 'DOUBLE PRECISION'))
 
 if POSTGRES:

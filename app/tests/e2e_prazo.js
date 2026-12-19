@@ -25,11 +25,15 @@ const U = 'http://localhost:8000';
   ok(!(await p.$('.gantt, .histograma, [data-prz-eq], [data-prz-junto], #prz-inicio, [data-prz-modo]')) && !/Prazo estimado/i.test(await corpo()),
     'A aba não tem prazo estimado da obra, cronograma nem histograma');
   // produtividade por serviço: equipe e prazo de cada serviço, com todos os profissionais
-  const campos = await p.$$('.prz-prod .prz-in');
-  ok(campos.length >= 2 && !!(await p.$('#prz-jornada')), `Quadro de produtividade com equipe e prazo por serviço (${campos.length} campos)`);
-  await campos[0].fill('3'); await campos[0].press('Tab'); await p.waitForTimeout(500);
-  const res = await p.textContent('.prz-prod tr.prz-item [data-saida="res"]');
-  ok(/Entrega em/.test(res), `Com a equipe, mostra em quantos dias entrega: "${res.trim()}"`);
+  const linha = await p.$('.prz-prod tr.prz-item');
+  const profs = await linha.$$('input[data-prof]');
+  ok(profs.length >= 2 && !!(await p.$('#prz-jornada')), `Quadro de produtividade com equipe por profissional da composição (${profs.length} profissionais no 1º serviço)`);
+  await profs[0].fill('3'); await profs[0].press('Tab'); await p.waitForTimeout(500);
+  ok(/Informe a equipe de/.test(await linha.$eval('[data-saida="res"]', (x) => x.textContent)), 'Equipe incompleta: pede os profissionais que faltam');
+  for (const x of profs.slice(1)) { await x.fill('2'); await x.press('Tab'); await p.waitForTimeout(300); }
+  await p.waitForTimeout(500);
+  const res = await linha.$eval('[data-saida="res"]', (x) => x.textContent);
+  ok(/Entrega em/.test(res) && /quem mais demora/.test(res), `Com a equipe completa, mostra em quantos dias entrega e quem mais demora: "${res.trim()}"`);
   // produtividade de 50% dobra as horas
   const horas = async () => Number((await p.textContent('.prz-resumo div:nth-child(1) b')).replace(/[^\d,]/g, '').replace(',', '.'));
   const h100 = await horas();

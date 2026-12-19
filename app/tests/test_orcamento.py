@@ -294,16 +294,26 @@ def test_tipologia_e_produtividade_por_servico():
         assert (o['tipologia'], o['torres'], o['pavimentos'], o['aptos_pavimento'], o['unidades']) == ('vertical', 2, 10, 4, None)
         o = c.post(f"/api/orcamentos/{o['id']}/itens", json={'tipo': 'servico', 'base': 'SINAPI', 'codigo': '87878', 'quantidade': 800}).json()
         i = itens_de(o)[0]
-        o = c.patch(f"/api/itens/{i['id']}", json={'equipe': 3, 'prazo_dias': 2}).json()
+        d = c.get(f"/api/orcamentos/{o['id']}/mao-de-obra").json()
+        horas = d['itens'][0]['horas']  # todos os profissionais da composição
+        assert len(horas) >= 2
+        eq = {k: n for k, n in zip(sorted(horas), (3, 1, 2, 2))}
+        o = c.patch(f"/api/itens/{i['id']}", json={'equipe_prof': eq, 'prazo_dias': 2}).json()
         d = c.get(f"/api/orcamentos/{o['id']}/mao-de-obra").json()
         assert d['obra']['jornada'] == 8 and [(x['nome'], x['n']) for x in d['obra']['repeticao']] == [('torre', 2), ('pavimento', 20), ('apartamento', 80)]
         it = d['itens'][0]
-        assert (it['equipe'], it['prazo_dias']) == (3, 2)
-        h = sum(it['horas'].values())  # todos os profissionais
+        assert it['equipe'] == {k: float(v) for k, v in eq.items()} and it['prazo_dias'] == 2
         r = prazo.produtividade(it, 8)
-        assert math.isclose(r['dia_equipe'], 800 * 3 * 8 / h) and math.isclose(r['hora_equipe'], 800 * 3 / h)
-        assert math.isclose(r['dia_prazo'], 400) and math.isclose(r['hora_prazo'], 50) and math.isclose(r['equipe_nec'], h / 16)
-        assert r['atende'] == (h / 24 <= 2)
+        dias = {k: horas[k] / (eq[k] * 8) for k in horas}  # cada profissional com as pessoas dele
+        g = max(dias, key=dias.get)
+        assert r['gargalo'] == g and math.isclose(r['dias_equipe'], dias[g])
+        assert math.isclose(r['dia_equipe'], 800 / dias[g]) and math.isclose(r['hora_equipe'], 800 / (dias[g] * 8))
+        assert math.isclose(r['dia_prazo'], 400) and math.isclose(r['hora_prazo'], 50)
+        assert r['nec_prof'] == {k: math.ceil(v / 16 - 1e-9) for k, v in horas.items()}
+        assert r['atende'] == (dias[g] <= 2)
+        # equipe incompleta: não calcula o ritmo da equipe e diz quem falta
+        parcial = prazo.produtividade({**it, 'equipe': {g: 2}}, 8)
+        assert 'dias_equipe' not in parcial and set(parcial['faltam']) == set(horas) - {g}
         # jornada própria e troca de tipologia (os dados de repetição que não valem saem)
         o = c.patch(f"/api/orcamentos/{o['id']}", json={'jornada': 8.8}).json()
         assert c.get(f"/api/orcamentos/{o['id']}/mao-de-obra").json()['obra']['jornada'] == 8.8
@@ -312,8 +322,8 @@ def test_tipologia_e_produtividade_por_servico():
         assert (o['tipologia'], o['torres'], o['unidades']) == ('loteamento', None, 300)
         assert [(x['nome'], x['n']) for x in c.get(f"/api/orcamentos/{o['id']}/mao-de-obra").json()['obra']['repeticao']] == [('lote', 300)]
         # apagar a equipe; a planilha do Excel ganha a aba de produtividade
-        o = c.patch(f"/api/itens/{i['id']}", json={'equipe': 0}).json()
-        assert itens_de(o)[0]['equipe'] is None and itens_de(o)[0]['prazo_dias'] == 2
+        o = c.patch(f"/api/itens/{i['id']}", json={'equipe_prof': {}}).json()
+        assert not itens_de(o)[0]['equipe_prof'] and itens_de(o)[0]['prazo_dias'] == 2
         x = c.get(f"/api/orcamentos/{o['id']}/mao-de-obra.xlsx")
         assert x.status_code == 200
         import io, openpyxl
