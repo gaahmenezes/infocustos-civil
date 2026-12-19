@@ -40,6 +40,8 @@ const U = 'http://localhost:8000';
   await p.waitForTimeout(500);
   const res2 = await l2.$eval('[data-saida="res"]', (x) => x.textContent);
   ok(eqs.length >= 2 && /Termina em/.test(res2) && /\d/.test(await l2.$eval('[data-saida="dias"]', (x) => x.textContent)), `Equipe informada: calcula os dias (${res2.replace(/\s+/g, ' ').trim().slice(0, 60)})`);
+  const nRes = await p.$$eval('#prz-resultados .prz-resultados tbody tr', (l) => l.length);
+  ok(nRes >= 1 && /calculad/.test(await p.textContent('#prz-resultados h3')), `Resultados na tela, abaixo do quadro (${nRes} serviço(s))`);
   await (await l2.$('[data-modo-equipe=prazo]')).click(); await p.waitForTimeout(1200);
   // produtividade de 50% dobra as horas
   const horas = async () => Number((await p.textContent('.prz-resumo div:nth-child(1) b')).replace(/[^\d,]/g, '').replace(',', '.'));
@@ -53,6 +55,7 @@ const U = 'http://localhost:8000';
   for (const [t, h2] of [['mo-valor', 'Mão de obra por etapa'], ['sintetico', 'Planilha orçamentária'], ['analitico', 'Orçamento analítico'], ['abc-mat', 'Curva ABC de materiais'], ['abc-serv', 'Curva ABC de serviços'], ['prazo', 'Mão de obra e prazo']]) {
     await p.goto(`${U}/#/orcamento/${o.id}/relatorio`); await p.waitForSelector('.rel-tipos');
     await p.check(`[name="rel-tipo"][value="${t}"]`); await p.waitForFunction((x) => [...document.querySelectorAll('.folha h2')].some((h) => h.textContent === x), h2);
+    if (t === 'prazo') ok(!(await p.$('.rel-prz-prod')) && !/Produtividade por serviço/.test(await p.textContent('.folha')), 'Relatório de prazo sem a produtividade');
     ok(true, `Relatório ${t}: ${h2}`);
   }
   const mat = await (await p.request.get(`${U}/api/orcamentos/${o.id}/abc?tipo=insumos&so_material=true`)).json();

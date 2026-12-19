@@ -3055,3 +3055,20 @@ tr.prz-sub td { padding-top: 0; border-top: 0; }
 .prz-filtro label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-12); font-weight: 600; color: var(--tinta-2); flex: 1 1 240px; min-width: 0; }
 .prz-filtro select { width: 100%; min-width: 0; }
 .prz-filtro-n { font-size: var(--fs-13); color: var(--tinta-3); padding-bottom: 10px; white-space: nowrap; }
+
+/* resultados do pacote, na aba Prazo */
+.prz-tit small { font-size: var(--fs-12); font-weight: 400; color: var(--tinta-3); margin-left: 8px; }
+.prz-resultados td small, .prz-resultados th small { display: block; font-size: var(--fs-11); font-weight: 400; color: var(--tinta-3); }
+.prz-resultados td { vertical-align: top; }
+.prz-resultados .prz-r-eq { display: block; }
+.prz-resultados td.prz-r-un { min-width: 150px; }
+.prz-resultados td.prz-r-un small { margin-bottom: 2px; }
+.prz-resultados thead th { position: static; }
+.prz-res-vazio { margin: 4px 0 8px; }
+.prz-resultados th:nth-child(2), .prz-resultados td:nth-child(2) { min-width: 260px; }
+.prz-resultados td:nth-child(3) { width: 150px; }
+.prz-resultados td:nth-child(3) small { white-space: normal; }
+.prz-resultados td:nth-child(4), .prz-resultados td.prz-r-un { min-width: 160px; max-width: 220px; }
+.prz-resultados .prz-r-eq { white-space: normal; }
+.prz-resultados td:nth-child(5) { white-space: nowrap; }
+#prz-resultados > p.sub { margin-top: 8px; }

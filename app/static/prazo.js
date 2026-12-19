@@ -94,7 +94,7 @@ const przDias = (v) => `${diaFmt.format(v)} ${v >= 2 ? 'dias úteis' : 'dia úti
 // profissional, o quadro por unidade de repetição (tela) e a linha das unidades (relatório)
 function przSaidas(i, obra, fator, nomes) {
   const r = przProd(i, obra.jornada, fator), u = unid(i.unidade), nm = (k) => esc((nomes && nomes[k]) || k);
-  if (!r) return { dia: '—', hora: '—', res: '', dias: '—', sub: '', rep: '', prof: {} };
+  if (!r) return { dia: '—', hora: '—', res: '', dias: '—', sub: '', prof: {} };
   const pes = (n) => `${eqFmt.format(n)} ${n === 1 ? 'pessoa' : 'pessoas'}`;
   const dia = r.dia ? `${prodFmt.format(r.dia)} ${u}/dia` : '—';
   const hora = r.hora ? `${prodFmt.format(r.hora)} ${u}/h` : '—';
@@ -116,8 +116,7 @@ function przSaidas(i, obra, fator, nomes) {
       <tbody>${partes.map((x) => `<tr><td>Por ${esc(x.nome)} <small>(${x.n.toLocaleString('pt-BR')} ${x.n === 1 ? esc(x.nome) : esc(x.plural)})</small></td>
         <td class="num">${prodFmt.format(x.quantidade)} ${esc(u)}</td><td class="num">${przTempoDias(x.dias, obra.jornada)}</td>
         <td>${Object.entries(x.equipe).map(([k, v]) => `${nm(k)} <b>${eqFmt.format(v)}</b>`).join(' · ')}</td><td class="num">${eqFmt.format(x.pessoas)}</td></tr>`).join('')}</tbody></table>` : '';
-  const rep = partes.map((x) => `Por ${x.nome}: <b>${prodFmt.format(x.quantidade)} ${u}</b> · ${przTempoDias(x.dias, obra.jornada)} · ${Object.entries(x.equipe).map(([k, v]) => `${nm(k)} ${eqFmt.format(v)}`).join(', ')}`).join('<span class="prz-sep">|</span>');
-  return { dia, hora, res, dias: r.modo === 'equipe' ? (r.dias ? przDias(r.dias) : '—') : '', sub, rep, prof };
+  return { dia, hora, res, dias: r.modo === 'equipe' ? (r.dias ? przDias(r.dias) : '—') : '', sub, prof };
 }
 // filtro de etapa e subetapa do quadro de produtividade: só os serviços do pacote escolhido (guardado por orçamento)
 function przFiltro(o, dados) {
@@ -167,7 +166,8 @@ function przQuadroProd(o, dados, fator, nomes) {
     </div>
     <p class="sub">Em cada serviço, escolha: <b>Calcular pelo prazo</b> (informe os dias; a equipe de cada profissional é horas ÷ (prazo × jornada), arredondado para cima) ou <b>Equipe informada</b> (informe as pessoas de cada profissional; os dias e a produção saem da equipe, e o profissional mais lento define o prazo). O índice de cada profissional pode ser editado${fator !== 1 ? '. Horas já com a produtividade informada' : ''}.</p>
     ${filtro}
-    <div class="tabela-rola"><table class="planilha prz-tab prz-prod"><thead><tr><th>Item</th><th>Serviço</th><th class="num">Quant.</th><th class="num">Horas (todos)</th><th>Prazo (dias úteis)</th><th>Índice (editável) e equipe</th><th class="num">Produção por dia</th><th class="num">Produção por hora</th><th>Resultado</th></tr></thead>${linhas}</table></div>`;
+    <div class="tabela-rola"><table class="planilha prz-tab prz-prod"><thead><tr><th>Item</th><th>Serviço</th><th class="num">Quant.</th><th class="num">Horas (todos)</th><th>Prazo (dias úteis)</th><th>Índice (editável) e equipe</th><th class="num">Produção por dia</th><th class="num">Produção por hora</th><th>Resultado</th></tr></thead>${linhas}</table></div>
+    <div id="prz-resultados">${przResultados(o, dados, fator, nomes)}</div>`;
 }
 function przLigarProd(o, dados, fator, refazer, nomes) {
   const corpo = $('#orc-corpo');
@@ -178,6 +178,7 @@ function przLigarProd(o, dados, fator, refazer, nomes) {
     for (const k of ['dia', 'hora', 'res', 'dias']) { const el = tr.querySelector(`[data-saida="${k}"]`); if (el) el.innerHTML = sd[k]; }
     tr.querySelectorAll('[data-saida-prof]').forEach((el) => { el.innerHTML = sd.prof[el.dataset.saidaProf] || ''; });
     const sub = corpo.querySelector(`[data-prz-sub="${i.id}"] [data-saida="sub"]`); if (sub) sub.innerHTML = sd.sub;
+    const res = corpo.querySelector('#prz-resultados'); if (res) res.innerHTML = przResultados(o, dados, fator, nomes);
   };
   const gravar = async (i, corpoReq, desfazer) => {
     if (window.sinal) sinal('Salvando…', 'salvando', 0);
@@ -301,22 +302,29 @@ window.desenharPrazo = async function (o) {
   corpo.querySelector('[data-prz-todos]').addEventListener('click', () => { PRZ.servicos = !PRZ.servicos; PRZ.abertas.clear(); refazer(); });
 };
 
-// produtividade no relatório: só os serviços com equipe ou prazo informados
-function przFolhaProd(dados, fator) {
-  const obra = dados.obra || { jornada: 8, repeticao: [] };
-  const its = dados.itens.filter((i) => przSoma(i.horas || {}) > 0 && (i.modo_equipe === 'equipe' ? Object.keys(i.equipe_inf || {}).length : i.prazo_dias));
-  const nomes = Object.fromEntries([...dados.profissionais, ...(dados.acompanham || []), ...dados.mensais].map((p) => [p.chave, p.nome]));
-  if (!its.length) return '';
-  const etapa = new Map(dados.etapas.map((e) => [e.id, e]));
-  const tipo = obra.tipologia ? `${NOME_TIPO[obra.tipologia]}${obra.repeticao.length ? `: ${obra.repeticao.map((x) => `${x.n.toLocaleString('pt-BR')} ${x.n === 1 ? x.nome : x.plural}`).join(', ')}` : ''}` : 'não informada';
-  return `<h3>Produtividade por serviço</h3>
-    <p class="rel-nota">Tipologia ${esc(tipo)}. Jornada de ${qtdFmt.format(obra.jornada)} h por dia útil. Pelo prazo: equipe de cada profissional = horas ÷ (prazo × jornada), arredondado para cima. Equipe informada: os dias saem da equipe e o profissional mais lento define o prazo. Por unidade de repetição: dias com a equipe toda numa unidade de cada vez; equipe ÷ nº de unidades com todas as frentes juntas.${dados.fora_producao && dados.fora_producao.length ? ` Insumos de produção fora do cálculo: ${dados.fora_producao.map(esc).join(', ')}.` : ''}</p>
-    <table class="rel-tabela rel-prz-prod"><thead><tr><th>Item</th><th>Serviço</th><th class="num">Quant.</th><th class="num">Prazo</th><th>Índice e equipe</th><th class="num">Por dia</th><th class="num">Por hora</th><th>Resultado</th></tr></thead>
-      <tbody>${its.map((i) => { const sd = przSaidas(i, obra, fator, nomes); const e = etapa.get(i.etapa_id); const r = przProd(i, obra.jornada, fator) || {};
-        return `<tr><td class="n">${i.numero}</td><td>${esc(i.descricao)}${e ? `<span class="rel-prz-chips">${esc(e.numero)} ${esc(e.titulo)}</span>` : ''}${sd.rep ? `<span class="rel-prz-chips">${sd.rep}</span>` : ''}</td>
-          <td class="num">${qtdFmt.format(i.quantidade)} ${esc(unid(i.unidade))}</td><td class="num">${r.dias ? `${diaFmt.format(r.dias)} d` : '—'}<small>${r.modo === 'equipe' ? 'pela equipe' : 'informado'}</small></td>
-          <td>${Object.entries(i.horas || {}).sort((x, y) => y[1] - x[1]).map(([k, h]) => `<span class="rel-eq">${esc(nomes[k] || k)}: <b>${r.equipe ? eqFmt.format(r.equipe[k]) : '—'}</b><small>${huFmt.format(h / Number(i.quantidade))} h/${esc(unid(i.unidade))}</small></span>`).join('')}</td>
-          <td class="num">${sd.dia}</td><td class="num">${sd.hora}</td><td>${sd.res}</td></tr>`; }).join('')}</tbody></table>`;
+// resultados na tela: os serviços do pacote escolhido que já têm prazo ou equipe, com a equipe por torre, pavimento...
+function przItensFiltro(o, dados) {
+  const fl = przFiltro(o, dados);
+  return { fl, itens: dados.itens.filter((i) => przSoma(i.horas || {}) > 0 && (!fl.ids || fl.ids.has(i.etapa_id))) };
+}
+function przResultados(o, dados, fator, nomes) {
+  const obra = dados.obra || { jornada: 8, repeticao: [] }; const nm = (k) => esc((nomes && nomes[k]) || k);
+  const { fl, itens } = przItensFiltro(o, dados);
+  const pacote = fl.sub ? `${fl.sub.numero} ${fl.sub.titulo}` : fl.etapa ? `${fl.etapa.numero} ${fl.etapa.titulo}` : 'todas as etapas';
+  const reps = obra.repeticao.filter((x) => x.n);
+  const lin = itens.map((i) => ({ i, r: przProd(i, obra.jornada, fator) })).filter((x) => x.r && x.r.equipe);
+  const cab = `<div class="prz-tit-linha"><h3 class="prz-tit">Resultados <small>${esc(pacote)} · ${lin.length} de ${itens.length} ${itens.length === 1 ? 'serviço calculado' : 'serviços calculados'}</small></h3></div>`;
+  if (!lin.length) return `${cab}<p class="vazio prz-res-vazio">Informe o prazo ou a equipe nos serviços acima para ver os resultados.</p>`;
+  const eq = (e) => Object.entries(e).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span class="prz-r-eq">${nm(k)} <b>${eqFmt.format(v)}</b></span>`).join('');
+  return `${cab}<div class="tabela-rola"><table class="planilha prz-tab prz-resultados"><thead><tr><th>Item</th><th>Serviço</th><th class="num">Prazo</th><th>Equipe</th><th class="num">Produção por dia</th>
+      ${reps.map((x) => `<th>Por ${esc(x.nome)} <small>(${x.n.toLocaleString('pt-BR')} ${x.n === 1 ? esc(x.nome) : esc(x.plural)})</small></th>`).join('')}</tr></thead>
+    <tbody>${lin.map(({ i, r }) => { const u = esc(unid(i.unidade)); const partes = przSubdividir(r, Number(i.quantidade) || 0, obra.repeticao);
+      return `<tr><td class="n">${i.numero}</td><td class="desc">${esc(i.descricao)}<small>${qtdFmt.format(i.quantidade)} ${u} · ${r.modo === 'equipe' ? 'equipe informada' : 'calculado pelo prazo'}</small></td>
+        <td class="num"><b>${przDias(r.dias)}</b><small>${r.modo === 'equipe' ? `quem mais demora: ${nm(r.gargalo)}` : `com a equipe arredondada: ${przDias(r.dias_real)}`}</small></td>
+        <td>${eq(r.equipe)}<small>${eqFmt.format(r.pessoas)} ${r.pessoas === 1 ? 'pessoa' : 'pessoas'}</small></td>
+        <td class="num">${prodFmt.format(r.dia)} ${u}/dia<small>${prodFmt.format(r.hora)} ${u}/h</small></td>
+        ${partes.map((x) => `<td class="prz-r-un"><b>${prodFmt.format(x.quantidade)} ${u}</b><small>${przTempoDias(x.dias, obra.jornada)} com a equipe toda</small>${eq(x.equipe)}</td>`).join('')}</tr>`; }).join('')}</tbody></table></div>
+    ${reps.length ? '<p class="sub">Por unidade: quantidade ÷ nº de unidades; dias com a equipe toda numa unidade de cada vez; equipe ÷ nº de unidades, com todas as frentes ao mesmo tempo.</p>' : '<p class="sub">Informe a tipologia em Editar dados para ver os resultados por torre, pavimento, apartamento, lote ou casa.</p>'}`;
 }
 
 // folha do relatório (imprimir ou PDF), com a mesma configuração da aba
@@ -336,6 +344,5 @@ window.folhaPrazo = async function (emp, o) {
           <td class="num">${i.principal ? horasFmt.format(przSoma(i.horas_prazo)) : '—'}</td><td class="num">${przHu(i, cfg)}</td><td>${i.principal ? esc(nomes[i.principal] || '') : ''}</td></tr>`).join('')}`; }).join('')}</tbody>
       <tfoot><tr><td></td><td>Total</td><td class="num">${horasFmt.format(dados.etapas.filter((e) => !e.pai_id).reduce((t, e) => t + przSoma(e.horas_prazo || {}), 0))}</td><td></td><td></td></tr></tfoot></table>
     <p class="rel-nota">O coeficiente das bases é a produtividade média de referência, não a da equipe da obra.</p>
-    ${przFolhaProd(dados, 100 / (Number(cfg.prod) || 100))}
     ${rodapeFolha(o)}</section>`;
 };
