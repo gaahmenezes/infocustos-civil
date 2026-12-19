@@ -403,3 +403,41 @@ def test_insumos_de_producao_ficam_fora_da_mao_de_obra():
         assert o['custo_total'] == 1900.0  # o custo continua com todos os insumos
     finally:
         c.delete(f"/api/orcamentos/{o['id']}")
+
+
+def test_equipe_informada_e_subdivisao_por_unidade():
+    import math
+    import prazo
+    o = c.post('/api/orcamentos', json={'nome': 'Equipe informada', 'bdi': 0, 'tipologia': 'vertical', 'torres': 2, 'pavimentos': 10, 'aptos_pavimento': 4}).json()
+    try:
+        o = c.post(f"/api/orcamentos/{o['id']}/itens", json={'tipo': 'servico', 'base': 'SINAPI', 'codigo': '87878', 'quantidade': 1600}).json()
+        i = itens_de(o)[0]
+        it = c.get(f"/api/orcamentos/{o['id']}/mao-de-obra").json()['itens'][0]
+        assert it['modo_equipe'] == 'prazo'
+        horas = it['horas']
+        eq = {k: 2 for k in horas}
+        c.patch(f"/api/itens/{i['id']}", json={'modo_equipe': 'equipe', 'equipe_prof': eq})
+        d = c.get(f"/api/orcamentos/{o['id']}/mao-de-obra").json()
+        it = d['itens'][0]
+        assert it['modo_equipe'] == 'equipe' and it['equipe_inf'] == {k: 2.0 for k in horas}
+        r = prazo.produtividade(it, 8)
+        dias = max(h / (2 * 8) for h in horas.values())  # o profissional mais lento define o prazo
+        assert r['modo'] == 'equipe' and math.isclose(r['dias'], dias) and math.isclose(r['dia'], 1600 / dias)
+        assert r['pessoas'] == 2 * len(horas)
+        # equipe ÷ unidades: 2 torres, 20 pavimentos, 80 apartamentos
+        sub = prazo.subdividir(r, 1600, d['obra']['repeticao'])
+        assert [(x['nome'], x['quantidade'], x['pessoas']) for x in sub] == [('torre', 800, r['pessoas'] / 2), ('pavimento', 80, r['pessoas'] / 20), ('apartamento', 20, r['pessoas'] / 80)]
+        assert all(math.isclose(x['dias'], dias / x['n']) and x['equipe'] == {k: 2 / x['n'] for k in horas} for x in sub)
+        # equipe incompleta: pede quem falta
+        r2 = prazo.produtividade({**it, 'equipe_inf': {next(iter(horas)): 3}}, 8)
+        assert 'equipe' not in r2 and len(r2['faltam']) == len(horas) - 1
+        # volta para o prazo: a equipe informada fica guardada; o Excel e a cópia levam o modo
+        x = c.get(f"/api/orcamentos/{o['id']}/mao-de-obra.xlsx"); assert x.status_code == 200
+        cp = c.post(f"/api/orcamentos/{o['id']}/duplicar").json()
+        assert itens_de(cp)[0]['modo_equipe'] == 'equipe'
+        c.delete(f"/api/orcamentos/{cp['id']}")
+        c.patch(f"/api/itens/{i['id']}", json={'modo_equipe': 'prazo'})
+        it = c.get(f"/api/orcamentos/{o['id']}/mao-de-obra").json()['itens'][0]
+        assert it['modo_equipe'] == 'prazo' and it['equipe_inf'] == {k: 2.0 for k in horas}
+    finally:
+        c.delete(f"/api/orcamentos/{o['id']}")

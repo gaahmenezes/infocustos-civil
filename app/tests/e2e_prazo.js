@@ -33,6 +33,14 @@ const U = 'http://localhost:8000';
   const res = await linha.$eval('[data-saida="res"]', (x) => x.textContent);
   const nums = await linha.$$eval('[data-saida-prof] b', (l) => l.map((x) => Number(x.textContent)));
   ok(/Equipe de \d+ pessoas?/.test(res) && /termina em/.test(res) && nums.every((n) => n >= 1), `Com o prazo, calcula a equipe de cada profissional (${nums.join(', ')}): "${res.replace(/\s+/g, ' ').trim()}"`);
+  ok(!!(await p.$('#prz-f-etapa')) && /serviços?/.test(await p.textContent('.prz-filtro-n')), 'Seletor de etapa e subetapa no quadro de produtividade');
+  await (await linha.$('[data-modo-equipe=equipe]')).click(); await p.waitForTimeout(1200);
+  const l2 = await p.$('.prz-prod tr.prz-item'); const eqs = await l2.$$('input[data-prof]');
+  for (const x of eqs) { await x.fill('2'); await x.press('Tab'); await p.waitForTimeout(300); }
+  await p.waitForTimeout(500);
+  const res2 = await l2.$eval('[data-saida="res"]', (x) => x.textContent);
+  ok(eqs.length >= 2 && /Termina em/.test(res2) && /\d/.test(await l2.$eval('[data-saida="dias"]', (x) => x.textContent)), `Equipe informada: calcula os dias (${res2.replace(/\s+/g, ' ').trim().slice(0, 60)})`);
+  await (await l2.$('[data-modo-equipe=prazo]')).click(); await p.waitForTimeout(1200);
   // produtividade de 50% dobra as horas
   const horas = async () => Number((await p.textContent('.prz-resumo div:nth-child(1) b')).replace(/[^\d,]/g, '').replace(',', '.'));
   const h100 = await horas();

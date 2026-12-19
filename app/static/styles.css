@@ -3007,10 +3007,10 @@ html.cab-duas { --topo: 102px; }
 /* dentro da gaveta, as regras gerais de campo (largura total, preenchimento) não valem para as opções de tipologia */
 .gaveta-campos .tipo-ops label, .orc-campos .tipo-ops label { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; width: auto; }
 .gaveta-campos .tipo-ops input, .orc-campos .tipo-ops input { width: 16px; height: 16px; min-height: 0; padding: 0; margin: 0; flex: none; box-shadow: none; }
-.prz-prod th:nth-child(2) { min-width: 220px; }
+.prz-prod th:nth-child(2) { min-width: 190px; }
 .tabela-rola:has(> .prz-prod) { overflow-x: auto; }
 .prz-prod thead th { position: static; }
-.prz-eqs { min-width: 260px; }
+.prz-eqs { min-width: 230px; }
 .prz-eq { display: grid; grid-template-columns: minmax(0, 1fr) 64px; align-items: start; gap: 6px; font-size: var(--fs-12); line-height: 1.25; color: var(--tinta-2); }
 .prz-eq + .prz-eq { margin-top: 4px; }
 .prz-eq span { overflow-wrap: anywhere; }
@@ -3032,3 +3032,26 @@ html.cab-duas { --topo: 102px; }
 .prz-eq-n b { font-size: var(--fs-16); color: var(--tinta); line-height: 1.1; }
 .prz-eq-n small { font-size: var(--fs-11); color: var(--tinta-3); white-space: nowrap; }
 .prz-prod .prz-res small + small { margin-top: 4px; }
+.prz-prod td.prz-prazo { min-width: 132px; text-align: right; }
+.prz-modo { display: inline-flex; flex-direction: column; gap: 2px; margin-bottom: 6px; width: 100%; }
+.prz-modo button { font: inherit; font-size: var(--fs-11); padding: 3px 8px; border: 1px solid var(--linha); background: var(--superficie); color: var(--tinta-2); border-radius: 6px; cursor: pointer; text-align: left; }
+.prz-modo button[aria-pressed="true"] { background: var(--tinta); border-color: var(--tinta); color: var(--superficie); font-weight: 600; }
+.prz-modo button:focus-visible { outline: 2px solid var(--acao); outline-offset: 1px; }
+.prz-dias { display: block; font-weight: 600; font-variant-numeric: tabular-nums; }
+.prz-eq-in { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.prz-eq-in small { font-size: var(--fs-11); color: var(--tinta-3); white-space: nowrap; }
+.prz-prod .prz-eq-in input.prz-in { width: 64px; }
+tr.prz-sub:has(td[data-saida="sub"]:empty) { display: none; }
+tr.prz-sub td { padding-top: 0; border-top: 0; }
+.prz-subtab { width: 100%; border-collapse: collapse; font-size: var(--fs-12); background: var(--superficie-2); border-radius: 8px; overflow: hidden; margin-bottom: 4px; }
+.prz-subtab caption { caption-side: top; text-align: left; font-size: var(--fs-11); color: var(--tinta-3); padding: 0 0 4px; }
+.prz-subtab th, .prz-subtab td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--linha); }
+.prz-subtab th { font-weight: 600; color: var(--tinta-2); }
+.prz-subtab .num { text-align: right; font-variant-numeric: tabular-nums; }
+.prz-subtab td small { color: var(--tinta-3); }
+.prz-subtab tbody tr:last-child td { border-bottom: 0; }
+.rel-prz-prod td.num small { display: block; }
+.prz-filtro { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin: 12px 0; padding: 12px 14px; border: 1px solid var(--linha); border-radius: 10px; background: var(--superficie-2); }
+.prz-filtro label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-12); font-weight: 600; color: var(--tinta-2); flex: 1 1 240px; min-width: 0; }
+.prz-filtro select { width: 100%; min-width: 0; }
+.prz-filtro-n { font-size: var(--fs-13); color: var(--tinta-3); padding-bottom: 10px; white-space: nowrap; }
