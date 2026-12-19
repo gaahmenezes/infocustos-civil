@@ -11,6 +11,7 @@ profissional soma as horas dos serviços que ele define, e vale o maior.
 As etapas correm em sequência, na ordem do orçamento: o prazo de cada nível é a soma dos de dentro.
 """
 import io
+import math
 import re
 import unicodedata
 from collections import defaultdict
@@ -154,7 +155,8 @@ def mao_de_obra(o):
                     profs[quem]['horas_prazo'] += horas[quem]
                 itens.append({'id': i['id'], 'numero': i['numero'], 'etapa_id': e['id'], 'tipo': i['tipo'], 'base': i['base'],
                               'codigo': i['codigo'], 'descricao': i['descricao'], 'unidade': i['unidade'], 'quantidade': i['quantidade'],
-                              'horas': horas, 'principal': quem, 'horas_prazo': {quem: horas[quem]} if quem else {}, 'sem_dados': h is None})
+                              'horas': horas, 'principal': quem, 'horas_prazo': {quem: horas[quem]} if quem else {}, 'sem_dados': h is None,
+                              'equipe': i.get('equipe'), 'prazo_dias': i.get('prazo_dias')})
     # cada nível soma o que está dentro (as etapas vêm na ordem da planilha: as de dentro logo depois da mãe)
     etapas = [{'id': e['id'], 'numero': e['numero'], 'nivel': e['nivel'], 'titulo': e['titulo'], 'pai_id': e.get('pai_id'),
                'horas_proprias': {k: round(v, 4) for k, v in por_etapa[e['id']].items()},
@@ -176,9 +178,48 @@ def mao_de_obra(o):
     return {'profissionais': [p for p in lista if p['horas'] > 0],
             'acompanham': [p for p in lista if p['horas'] == 0 and p['horas_todas'] > 0],
             'mensais': [p for p in lista if p['meses'] > 0 and p['horas_todas'] == 0],
-            'etapas': etapas, 'itens': itens, 'sem_dados': sem_dados,
+            'etapas': etapas, 'itens': itens, 'sem_dados': sem_dados, 'obra': obra(o),
             'horas_total': round(sum(p['horas'] for p in lista), 2),
             'horas_todas': round(sum(p['horas_todas'] for p in lista), 2)}
+
+
+JORNADA = 8.0  # horas por dia útil, quando o orçamento não informa outra
+
+
+def obra(o):
+    """Tipologia, unidades de repetição e jornada do orçamento."""
+    t = o.get('tipologia') or ''
+    rep = []
+    if t == 'vertical':
+        tor, pav, apt = o.get('torres') or 0, o.get('pavimentos') or 0, o.get('aptos_pavimento') or 0
+        if tor: rep.append(('torre', 'torres', tor))
+        if tor and pav: rep.append(('pavimento', 'pavimentos', tor * pav))
+        if tor and pav and apt: rep.append(('apartamento', 'apartamentos', tor * pav * apt))
+    elif t in ('loteamento', 'horizontal') and o.get('unidades'):
+        rep.append(('lote', 'lotes', o['unidades']) if t == 'loteamento' else ('casa', 'casas', o['unidades']))
+    return {'tipologia': t, 'torres': o.get('torres'), 'pavimentos': o.get('pavimentos'), 'aptos_pavimento': o.get('aptos_pavimento'),
+            'unidades': o.get('unidades'), 'jornada': o.get('jornada') or JORNADA,
+            'repeticao': [{'nome': a, 'plural': b, 'n': n} for a, b, n in rep]}
+
+
+def produtividade(i, jornada, fator=1.0):
+    """Produtividade de um serviço com a equipe e o prazo informados. Conta as horas de todos os profissionais da composição.
+    Com a equipe: quanto ela produz por dia e por hora e em quantos dias entrega. Com o prazo: quanto é preciso produzir
+    por dia e por hora e quantas pessoas são precisas. Com os dois: se a equipe entrega no prazo."""
+    q = i.get('quantidade') or 0
+    h = sum((i.get('horas') or {}).values()) * fator
+    n, d, j = i.get('equipe') or 0, i.get('prazo_dias') or 0, jornada or JORNADA
+    if not q or not h:
+        return None
+    r = {'horas': h, 'hu': h / q}
+    if n:
+        r.update(dia_equipe=q * n * j / h, hora_equipe=q * n / h, dias_equipe=h / (n * j))
+    if d:
+        r.update(dia_prazo=q / d, hora_prazo=q / (d * j), equipe_nec=h / (d * j))
+    if n and d:
+        r['atende'] = r['dias_equipe'] <= d + 1e-9
+    r['dia'] = r.get('dia_equipe', r.get('dia_prazo'))  # ritmo usado nas unidades de repetição: o da equipe, senão o do prazo
+    return r
 
 
 @router.get('/orcamentos/{oid}/mao-de-obra')
@@ -246,6 +287,54 @@ def exportar(oid: int, produtividade: float = Query(100, gt=0, le=300)):
             outros = ', '.join(f"{nomes.get(k, k)} {br(v * f)} h" for k, v in sorted(i['horas'].items(), key=lambda x: -x[1]) if k != i['principal'])
             ws.cell(row=linha, column=6, value='sem composição: não entra' if i['sem_dados'] else '' if not i['principal'] else
                     nomes.get(i['principal'], i['principal']) + (f' (acompanham, sem somar: {outros})' if outros else ''))
+    _aba_produtividade(wb, o, dados, f)
     buf = io.BytesIO(); wb.save(buf); buf.seek(0)
     return StreamingResponse(buf, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                              headers={'Content-Disposition': orc_mod.disposicao(f"prazo_{o['nome']}.xlsx")})
+
+
+TIPO_NOME = {'vertical': 'Vertical', 'loteamento': 'Loteamento', 'horizontal': 'Horizontal'}
+
+
+def _aba_produtividade(wb, o, dados, f):
+    """Aba com a produtividade de cada serviço: equipe e prazo informados, produção por dia e por hora e, com as unidades
+    de repetição da tipologia, a quantidade e o tempo por torre, pavimento, apartamento, lote ou casa."""
+    ob = dados['obra']; j = ob['jornada']
+    ws = wb.create_sheet('Produtividade')
+    ws['A1'] = f"Produtividade por serviço — {o['nome']}"; ws['A1'].font = Font(bold=True, size=14)
+    rep = ob['repeticao']
+    tipo = TIPO_NOME.get(ob['tipologia'], 'não informada')
+    ws['A2'] = (f"Tipologia: {tipo}" + (': ' + ', '.join(f"{x['n']} {x['plural'] if x['n'] != 1 else x['nome']}" for x in rep) if rep else '') +
+                f". Jornada de {j:g} h por dia útil. Horas de todos os profissionais da composição.")
+    cab = ['Item', 'Serviço', 'Quant.', 'Un.', 'Horas (todos)', 'Equipe (pessoas)', 'Prazo (dias úteis)', 'Produção por dia (equipe)',
+           'Produção por hora (equipe)', 'Dias com a equipe', 'Produção por dia (prazo)', 'Produção por hora (prazo)', 'Pessoas para o prazo', 'Atende']
+    for x in rep:
+        cab += [f"Quant. por {x['nome']}", f"Dias por {x['nome']}"]
+    orc_mod._cab(ws, 4, cab, [8, 60, 12, 6, 12, 10, 10, 14, 14, 12, 14, 14, 12, 9] + [12, 11] * len(rep))
+    linha = 4
+    por_etapa = defaultdict(list)
+    for i in dados['itens']:
+        if sum((i.get('horas') or {}).values()) > 0:
+            por_etapa[i['etapa_id']].append(i)
+    for e in dados['etapas']:
+        if not por_etapa[e['id']]:
+            continue
+        linha += 1
+        ws.cell(row=linha, column=1, value=e['numero']).font = Font(bold=True)
+        ws.cell(row=linha, column=2, value=e['titulo']).font = Font(bold=True)
+        for i in por_etapa[e['id']]:
+            linha += 1
+            r = produtividade(i, j, f) or {}
+            q = i['quantidade'] or 0
+            vals = [i['numero'], i['descricao'], q, i['unidade'], r.get('horas'), i.get('equipe'), i.get('prazo_dias'),
+                    r.get('dia_equipe'), r.get('hora_equipe'), r.get('dias_equipe'), r.get('dia_prazo'), r.get('hora_prazo'),
+                    (math.ceil(r['equipe_nec'] - 1e-9) if r.get('equipe_nec') else None),
+                    ('sim' if r.get('atende') else 'não') if 'atende' in r else None]
+            for x in rep:
+                qu = q / x['n']
+                vals += [qu, (qu / r['dia']) if r.get('dia') else None]
+            for k, v in enumerate(vals, 1):
+                cel = ws.cell(row=linha, column=k, value=round(v, 4) if isinstance(v, float) else v)
+                if k == 2: cel.alignment = Alignment(wrap_text=True, vertical='top')
+                elif isinstance(v, float): cel.number_format = '#,##0.00'
+    ws.freeze_panes = 'C5'

@@ -41,7 +41,7 @@ const norm = (t) => (t || '').replace(/\s+/g, ' ').trim();
 
   // ---------- orçamento mais limpo ----------
   await p.goto(R('#/orcamentos')); await p.click('#novo-orc'); await p.waitForSelector('#dlg-novo-orc[open]');
-  await p.fill('[name=nome]', 'Etapa3 teste'); await p.fill('[name=cliente]', 'Prefeitura'); await p.fill('[name=bdi]', '20'); await p.click('#form-novo [type=submit]'); await p.waitForSelector('.planilha');
+  await p.fill('[name=nome]', 'Etapa3 teste'); await p.fill('[name=cliente]', 'Prefeitura'); await p.fill('[name=bdi]', '20'); await p.click('#form-novo input[value=vertical]'); await p.click('#form-novo [type=submit]'); await p.waitForSelector('.planilha');
   ok(!(await p.isVisible('#orc-campos')) && norm(await p.textContent('.orc-dados')).includes('Prefeitura') && norm(await p.textContent('.orc-dados')).includes('20,00%'), 'Dados do orçamento em uma linha; campos recolhidos: ' + norm(await p.textContent('.orc-dados')));
   await p.click('#orc-editar'); ok(await p.isVisible('#orc-bdi'), '"Editar dados" abre os campos');
   await p.fill('#orc-local', 'Aracaju/SE'); await p.press('#orc-local', 'Tab'); await p.waitForFunction(() => document.querySelector('.orc-dados').textContent.includes('Aracaju/SE'));

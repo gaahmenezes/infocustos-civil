@@ -70,12 +70,20 @@ def r2(v):
 
 
 # ---------- modelos ----------
+TIPOLOGIAS = ('vertical', 'loteamento', 'horizontal')
+
+
 class NovoOrcamento(BaseModel):
     nome: str = Field(min_length=1, max_length=200)
     cliente: str = ''
     local: str = ''
     bdi: float = Field(25.0, ge=0, le=100)
     referencia: Optional[str] = None  # mês de referência dos preços; padrão: o mais recente
+    tipologia: Literal['vertical', 'loteamento', 'horizontal', ''] = ''
+    torres: Optional[int] = Field(None, ge=1, le=1000)
+    pavimentos: Optional[int] = Field(None, ge=1, le=500)
+    aptos_pavimento: Optional[int] = Field(None, ge=1, le=500)
+    unidades: Optional[int] = Field(None, ge=1, le=100000)  # lotes (loteamento) ou casas (horizontal)
 
 
 class EdicaoOrcamento(BaseModel):
@@ -87,6 +95,12 @@ class EdicaoOrcamento(BaseModel):
     sem_complementares: Optional[bool] = None  # tira os encargos complementares do custo das composições
     bdi_no_total: Optional[bool] = None  # BDI aplicado uma vez sobre o custo direto total, e não item a item
     bases: Optional[str] = Field(None, max_length=400)  # bases vigentes: "ORSE,SINAPI,P3"; vazio = todas
+    tipologia: Optional[Literal['vertical', 'loteamento', 'horizontal']] = None
+    torres: Optional[int] = Field(None, ge=0, le=1000)          # 0 = apagar
+    pavimentos: Optional[int] = Field(None, ge=0, le=500)
+    aptos_pavimento: Optional[int] = Field(None, ge=0, le=500)
+    unidades: Optional[int] = Field(None, ge=0, le=100000)
+    jornada: Optional[float] = Field(None, ge=0, le=24)          # horas por dia útil; 0 = voltar ao padrão (8 h)
 
 
 class NovaEtapa(BaseModel):
@@ -104,6 +118,8 @@ class NovoItem(BaseModel):
 
 class EdicaoItem(BaseModel):
     quantidade: Optional[float] = Field(None, ge=0)
+    equipe: Optional[float] = Field(None, ge=0, le=10000)      # pessoas na equipe do serviço; 0 = apagar
+    prazo_dias: Optional[float] = Field(None, ge=0, le=10000)  # prazo de entrega do serviço em dias úteis; 0 = apagar
     etapa_id: Optional[int] = None
     ordem: Optional[int] = None
 
@@ -465,8 +481,11 @@ def criar(d: NovoOrcamento):
         if not b.execute('SELECT 1 FROM referencia WHERE id = ?', (ref,)).fetchone():
             raise HTTPException(404, f'O mês {ref} não está carregado.')
     with orc() as c:
-        cur = c.execute('INSERT INTO orcamento (nome, cliente, local, referencia, bdi, criado_em, atualizado_em) VALUES (?,?,?,?,?,?,?)',
-                        (d.nome.strip(), d.cliente.strip(), d.local.strip(), ref, d.bdi, agora(), agora()))
+        rep = _repeticao(d.tipologia, d.torres, d.pavimentos, d.aptos_pavimento, d.unidades)
+        cur = c.execute('''INSERT INTO orcamento (nome, cliente, local, referencia, bdi, criado_em, atualizado_em,
+                             tipologia, torres, pavimentos, aptos_pavimento, unidades) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
+                        (d.nome.strip(), d.cliente.strip(), d.local.strip(), ref, d.bdi, agora(), agora(), d.tipologia,
+                         rep['torres'], rep['pavimentos'], rep['aptos_pavimento'], rep['unidades']))
         # começa com uma célula construtiva; as etapas entram nela pelo botão "+ Etapa"
         c.execute('INSERT INTO etapa (orcamento_id, ordem, titulo) VALUES (?, 1, ?)', (cur.lastrowid, 'Obra'))
         return calcular(c, cur.lastrowid)
@@ -484,12 +503,27 @@ def editar(oid: int, d: EdicaoOrcamento):
     for k in ('sem_complementares', 'bdi_no_total'):
         if k in campos:
             campos[k] = int(campos[k])
+    for k in ('torres', 'pavimentos', 'aptos_pavimento', 'unidades', 'jornada'):
+        if campos.get(k) == 0:
+            campos[k] = None  # zero apaga o dado
+    if 'tipologia' in campos:  # ao trocar de tipologia, os dados de repetição que não valem para ela saem
+        campos.update({k: v for k, v in _repeticao(campos['tipologia'], 1, 1, 1, 1).items() if v is None})
     with orc() as c:
         calcular(c, oid)
         if campos:
             sets = ', '.join(f'{k} = ?' for k in campos)
             c.execute(f'UPDATE orcamento SET {sets}, atualizado_em = ? WHERE id = ?', list(campos.values()) + [agora(), oid])
         return calcular(c, oid)
+
+
+def _repeticao(tipologia, torres, pavimentos, aptos, unidades):
+    """Só os dados de repetição que valem para a tipologia: vertical usa torres, pavimentos e apartamentos por pavimento;
+    loteamento e horizontal usam o número de lotes ou de casas."""
+    if tipologia == 'vertical':
+        return {'torres': torres, 'pavimentos': pavimentos, 'aptos_pavimento': aptos, 'unidades': None}
+    if tipologia in ('loteamento', 'horizontal'):
+        return {'torres': None, 'pavimentos': None, 'aptos_pavimento': None, 'unidades': unidades}
+    return {'torres': None, 'pavimentos': None, 'aptos_pavimento': None, 'unidades': None}
 
 
 @router.delete('/orcamentos/{oid}')
@@ -521,9 +555,12 @@ def _maes_primeiro(etapas):
 def duplicar(oid: int):
     with orc() as c:
         o = calcular(c, oid)
-        cur = c.execute('''INSERT INTO orcamento (nome, cliente, local, referencia, bdi, observacoes, criado_em, atualizado_em, sem_complementares, bdi_no_total, bases)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?)''', (o['nome'] + ' (cópia)', o['cliente'], o['local'], o['referencia'], o['bdi'], o['observacoes'],
-                                                agora(), agora(), int(o['sem_complementares']), int(o['bdi_no_total']), o.get('bases') or ''))
+        cur = c.execute('''INSERT INTO orcamento (nome, cliente, local, referencia, bdi, observacoes, criado_em, atualizado_em, sem_complementares, bdi_no_total, bases,
+                             tipologia, torres, pavimentos, aptos_pavimento, unidades, jornada)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''', (o['nome'] + ' (cópia)', o['cliente'], o['local'], o['referencia'], o['bdi'], o['observacoes'],
+                                                agora(), agora(), int(o['sem_complementares']), int(o['bdi_no_total']), o.get('bases') or '',
+                                                o.get('tipologia') or '', o.get('torres'), o.get('pavimentos'), o.get('aptos_pavimento'),
+                                                o.get('unidades'), o.get('jornada')))
         novo = cur.lastrowid
         mapa = {}
         for e in o['etapas']:  # a etapa vem sempre antes das suas subetapas
@@ -531,9 +568,10 @@ def duplicar(oid: int):
                             (novo, e['ordem'], e['titulo'], mapa.get(e.get('pai_id')))).lastrowid
             mapa[e['id']] = eid
             for i in e['itens']:
-                c.execute('''INSERT INTO item (orcamento_id, etapa_id, ordem, tipo, base, codigo, descricao, unidade, quantidade, custo_unit, referencia)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?)''', (novo, eid, i['ordem'], i['tipo'], i['base'], i['codigo'], i['descricao'],
-                                                     i['unidade'], i['quantidade'], i['custo_cheio'], i['referencia']))
+                c.execute('''INSERT INTO item (orcamento_id, etapa_id, ordem, tipo, base, codigo, descricao, unidade, quantidade, custo_unit, referencia,
+                                               equipe, prazo_dias)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)''', (novo, eid, i['ordem'], i['tipo'], i['base'], i['codigo'], i['descricao'],
+                                                     i['unidade'], i['quantidade'], i['custo_cheio'], i['referencia'], i.get('equipe'), i.get('prazo_dias')))
         return calcular(c, novo)
 
 
@@ -821,6 +859,10 @@ def editar_item(iid: int, d: EdicaoItem):
             raise HTTPException(404, 'Item não encontrado.')
         if d.quantidade is not None:
             c.execute('UPDATE item SET quantidade = ? WHERE id = ?', (d.quantidade, iid))
+        for campo in ('equipe', 'prazo_dias'):
+            v = getattr(d, campo)
+            if v is not None:
+                c.execute(f'UPDATE item SET {campo} = ? WHERE id = ?', (v or None, iid))
         if d.etapa_id is not None and d.etapa_id != i['etapa_id']:
             if not c.execute('SELECT 1 FROM etapa WHERE id = ? AND orcamento_id = ?', (d.etapa_id, i['orcamento_id'])).fetchone():
                 raise HTTPException(404, 'Etapa não encontrada neste orçamento.')

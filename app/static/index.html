@@ -190,6 +190,22 @@
         <label>Local<input name="local" maxlength="200" placeholder="Ex.: Aracaju/SE"></label>
         <label>BDI (%)<input name="bdi" inputmode="decimal" value="25,00" required><small>Pode ser alterado depois.</small></label>
         <label>Data-base<select name="referencia"></select><small>Mês dos preços usados.</small></label>
+        <fieldset class="largo tipologia" data-tipologia>
+          <legend>Tipologia da obra</legend>
+          <div class="tipo-ops" role="radiogroup" aria-label="Tipologia da obra">
+            <label><input type="radio" name="tipologia" value="vertical" required>Vertical</label>
+            <label><input type="radio" name="tipologia" value="horizontal">Horizontal</label>
+            <label><input type="radio" name="tipologia" value="loteamento">Loteamento</label>
+          </div>
+          <div class="tipo-campos" data-tipo="vertical" hidden>
+            <label>Torres<input name="torres" inputmode="numeric" placeholder="Ex.: 4"></label>
+            <label>Pavimentos por torre<input name="pavimentos" inputmode="numeric" placeholder="Ex.: 12"></label>
+            <label>Apartamentos por pavimento<input name="aptos_pavimento" inputmode="numeric" placeholder="Ex.: 4"></label>
+          </div>
+          <div class="tipo-campos" data-tipo="horizontal" hidden><label>Número de casas<input name="casas" inputmode="numeric" placeholder="Ex.: 120"></label></div>
+          <div class="tipo-campos" data-tipo="loteamento" hidden><label>Número de lotes<input name="lotes" inputmode="numeric" placeholder="Ex.: 300"></label></div>
+          <small>As unidades de repetição servem para medir a produção por torre, pavimento e apartamento, por casa ou por lote. Podem ser alteradas depois.</small>
+        </fieldset>
       </div>
       <p class="erro-campo" id="novo-orc-erro" role="alert"></p>
       <footer class="gaveta-rod">

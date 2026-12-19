@@ -283,3 +283,44 @@ def test_detalhe_repetido_sai_da_descricao():
     assert d['25#grossa'] == 'Areia / Detalhe: GROSSA'
     with proprias.gravando() as g:
         g.execute("DELETE FROM insumo_proprio WHERE codigo_origem IN (?, ?)", (f'3618#{det}', '25#grossa'))
+
+
+def test_tipologia_e_produtividade_por_servico():
+    import math
+    import prazo
+    o = c.post('/api/orcamentos', json={'nome': 'Residencial', 'bdi': 25, 'tipologia': 'vertical',
+                                         'torres': 2, 'pavimentos': 10, 'aptos_pavimento': 4, 'unidades': 99}).json()
+    try:
+        assert (o['tipologia'], o['torres'], o['pavimentos'], o['aptos_pavimento'], o['unidades']) == ('vertical', 2, 10, 4, None)
+        o = c.post(f"/api/orcamentos/{o['id']}/itens", json={'tipo': 'servico', 'base': 'SINAPI', 'codigo': '87878', 'quantidade': 800}).json()
+        i = itens_de(o)[0]
+        o = c.patch(f"/api/itens/{i['id']}", json={'equipe': 3, 'prazo_dias': 2}).json()
+        d = c.get(f"/api/orcamentos/{o['id']}/mao-de-obra").json()
+        assert d['obra']['jornada'] == 8 and [(x['nome'], x['n']) for x in d['obra']['repeticao']] == [('torre', 2), ('pavimento', 20), ('apartamento', 80)]
+        it = d['itens'][0]
+        assert (it['equipe'], it['prazo_dias']) == (3, 2)
+        h = sum(it['horas'].values())  # todos os profissionais
+        r = prazo.produtividade(it, 8)
+        assert math.isclose(r['dia_equipe'], 800 * 3 * 8 / h) and math.isclose(r['hora_equipe'], 800 * 3 / h)
+        assert math.isclose(r['dia_prazo'], 400) and math.isclose(r['hora_prazo'], 50) and math.isclose(r['equipe_nec'], h / 16)
+        assert r['atende'] == (h / 24 <= 2)
+        # jornada própria e troca de tipologia (os dados de repetição que não valem saem)
+        o = c.patch(f"/api/orcamentos/{o['id']}", json={'jornada': 8.8}).json()
+        assert c.get(f"/api/orcamentos/{o['id']}/mao-de-obra").json()['obra']['jornada'] == 8.8
+        o = c.patch(f"/api/orcamentos/{o['id']}", json={'tipologia': 'loteamento'}).json()
+        o = c.patch(f"/api/orcamentos/{o['id']}", json={'unidades': 300}).json()
+        assert (o['tipologia'], o['torres'], o['unidades']) == ('loteamento', None, 300)
+        assert [(x['nome'], x['n']) for x in c.get(f"/api/orcamentos/{o['id']}/mao-de-obra").json()['obra']['repeticao']] == [('lote', 300)]
+        # apagar a equipe; a planilha do Excel ganha a aba de produtividade
+        o = c.patch(f"/api/itens/{i['id']}", json={'equipe': 0}).json()
+        assert itens_de(o)[0]['equipe'] is None and itens_de(o)[0]['prazo_dias'] == 2
+        x = c.get(f"/api/orcamentos/{o['id']}/mao-de-obra.xlsx")
+        assert x.status_code == 200
+        import io, openpyxl
+        assert 'Produtividade' in openpyxl.load_workbook(io.BytesIO(x.content)).sheetnames
+        # a cópia leva tipologia, repetição, equipe e prazo
+        cp = c.post(f"/api/orcamentos/{o['id']}/duplicar").json()
+        assert cp['tipologia'] == 'loteamento' and cp['unidades'] == 300 and itens_de(cp)[0]['prazo_dias'] == 2
+        c.delete(f"/api/orcamentos/{cp['id']}")
+    finally:
+        c.delete(f"/api/orcamentos/{o['id']}")

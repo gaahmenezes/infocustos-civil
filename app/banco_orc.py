@@ -111,7 +111,18 @@ COLUNAS_NOVAS = (('orcamento', 'sem_complementares', 'INTEGER NOT NULL DEFAULT 0
                  ('composicao_propria', 'encargo_base_tipo', "TEXT DEFAULT 'horista'"),
                  # número do item dentro da sua base (I0001, P0001...): segue o código do SIENGE quando ele é um número
                  ('insumo_proprio', 'numero', 'INTEGER'),
-                 ('composicao_propria', 'numero', 'INTEGER'))
+                 ('composicao_propria', 'numero', 'INTEGER'),
+                 # tipologia da obra e unidades de repetição: vertical (torres × pavimentos × apartamentos por pavimento),
+                 # loteamento (lotes) ou horizontal (casas); jornada em horas por dia útil, para a produtividade por hora
+                 ('orcamento', 'tipologia', "TEXT DEFAULT ''"),
+                 ('orcamento', 'torres', 'INTEGER'),
+                 ('orcamento', 'pavimentos', 'INTEGER'),
+                 ('orcamento', 'aptos_pavimento', 'INTEGER'),
+                 ('orcamento', 'unidades', 'INTEGER'),
+                 ('orcamento', 'jornada', 'DOUBLE PRECISION'),
+                 # produtividade de cada serviço: equipe (pessoas, todos os profissionais) e prazo de entrega em dias úteis
+                 ('item', 'equipe', 'DOUBLE PRECISION'),
+                 ('item', 'prazo_dias', 'DOUBLE PRECISION'))
 
 if POSTGRES:
     import psycopg

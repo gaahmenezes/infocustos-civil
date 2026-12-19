@@ -39,7 +39,7 @@ const U = 'http://localhost:8100/index.html';
   await p.reload(); await p.waitForSelector('.abc');
   ok((await p.$$('.abc tbody tr')).length > 50, 'Orçamento continua salvo depois de recarregar');
   await p.goto(U + '#orcamentos'); await p.click('#novo-orc'); await p.waitForSelector('#dlg-novo-orc[open]');
-  await p.fill('[name=nome]', 'Teste'); await p.click('#form-novo [type=submit]'); await p.waitForSelector('.planilha');
+  await p.fill('[name=nome]', 'Teste'); await p.click('#form-novo input[value=vertical]'); await p.click('#form-novo [type=submit]'); await p.waitForSelector('.planilha');
   await p.click('.orc-barra .menu summary'); await p.click('#orc-excluir'); await p.fill('#excluir-orc-conf', 'EXCLUIR'); await p.click('#excluir-orc-ok'); await p.waitForSelector('.lista-orc');
   ok(!(await p.textContent('.lista-orc')).includes('Teste\n'), 'Orçamento excluído');
   await p.goto(U + '#c-SINAPI-103335'); await p.waitForSelector('[data-adicionar]'); await p.click('[data-adicionar]');

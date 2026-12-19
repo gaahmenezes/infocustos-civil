@@ -41,7 +41,7 @@ const norm = (t) => (t || '').replace(/\s+/g, ' ').trim();
 
   // ---------- orçamento: painel ----------
   await p.goto(R('#/orcamentos')); await p.click('#novo-orc'); await p.waitForSelector('#dlg-novo-orc[open]');
-  await p.fill('[name=nome]', 'Etapa2 teste'); await p.fill('[name=bdi]', '20'); await p.click('#form-novo [type=submit]'); await p.waitForSelector('.planilha');
+  await p.fill('[name=nome]', 'Etapa2 teste'); await p.fill('[name=bdi]', '20'); await p.click('#form-novo input[value=vertical]'); await p.click('#form-novo [type=submit]'); await p.waitForSelector('.planilha');
   ok(!(await p.$('.painel-orc')), 'Orçamento vazio não mostra o painel');
   const add = async (k, termo, qtd) => {
     await p.click('[data-pa-modo="item"]'); { const ops = await p.$$eval('#pa-destino option:not([disabled])', (l) => l.map((o) => o.value)); await p.selectOption('#pa-destino', ops[Math.min(k, ops.length - 1)]); } const inp = await p.$('#pa-busca'); await inp.fill(termo);

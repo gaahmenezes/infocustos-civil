@@ -22,8 +22,14 @@ const U = 'http://localhost:8000';
   const corpo = () => p.textContent('#orc-corpo');
   ok((await corpo()).includes('Acompanham'), 'Servente aparece só como quem acompanha quando o serviço tem profissional');
   // sem prazo estimado, equipe, cronograma nem histograma: vários serviços correm ao mesmo tempo
-  ok(!(await p.$('.gantt, .histograma, [data-prz-eq], [data-prz-junto], #prz-inicio, #prz-jornada, [data-prz-modo]')) && !/Prazo estimado|dias úteis/i.test(await corpo()),
-    'A aba não tem prazo estimado, equipe, cronograma nem histograma');
+  ok(!(await p.$('.gantt, .histograma, [data-prz-eq], [data-prz-junto], #prz-inicio, [data-prz-modo]')) && !/Prazo estimado/i.test(await corpo()),
+    'A aba não tem prazo estimado da obra, cronograma nem histograma');
+  // produtividade por serviço: equipe e prazo de cada serviço, com todos os profissionais
+  const campos = await p.$$('.prz-prod .prz-in');
+  ok(campos.length >= 2 && !!(await p.$('#prz-jornada')), `Quadro de produtividade com equipe e prazo por serviço (${campos.length} campos)`);
+  await campos[0].fill('3'); await campos[0].press('Tab'); await p.waitForTimeout(500);
+  const res = await p.textContent('.prz-prod tr.prz-item [data-saida="res"]');
+  ok(/Entrega em/.test(res), `Com a equipe, mostra em quantos dias entrega: "${res.trim()}"`);
   // produtividade de 50% dobra as horas
   const horas = async () => Number((await p.textContent('.prz-resumo div:nth-child(1) b')).replace(/[^\d,]/g, '').replace(',', '.'));
   const h100 = await horas();

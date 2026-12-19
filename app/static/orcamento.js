@@ -168,9 +168,24 @@ document.addEventListener('click', (e) => {
   const o = LISTA.todos.find((x) => String(x.id) === b.dataset.excluirOrc); if (o) pedirExclusao(o);
 });
 
+// tipologia: mostra só os campos de repetição da tipologia escolhida
+function mostrarTipologia(caixa) {
+  const v = (caixa.querySelector('input[type=radio]:checked') || {}).value || '';
+  caixa.querySelectorAll('.tipo-campos').forEach((c) => { c.hidden = c.dataset.tipo !== v; });
+}
+document.addEventListener('change', (e) => { const c = e.target.closest('[data-tipologia]'); if (c && e.target.type === 'radio') mostrarTipologia(c); });
+const inteiro = (v) => { const n = Math.round(lerNum(String(v || '').trim() || 'x')); return n > 0 ? n : null; };
+function lerTipologia(f) {
+  const tipologia = f.get('tipologia') || '';
+  if (tipologia === 'vertical') return { tipologia, torres: inteiro(f.get('torres')), pavimentos: inteiro(f.get('pavimentos')), aptos_pavimento: inteiro(f.get('aptos_pavimento')) };
+  if (tipologia === 'horizontal') return { tipologia, unidades: inteiro(f.get('casas')) };
+  if (tipologia === 'loteamento') return { tipologia, unidades: inteiro(f.get('lotes')) };
+  return { tipologia };
+}
+
 function abrirNovoOrcamento() {
   const d = $('#dlg-novo-orc'), f = $('#form-novo');
-  f.reset(); $('#novo-orc-erro').textContent = '';
+  f.reset(); $('#novo-orc-erro').textContent = ''; mostrarTipologia(f.querySelector('[data-tipologia]'));
   f.elements.referencia.innerHTML = [...((estado.ref && estado.ref.referencias) || [])].reverse().map((r) =>
     `<option value="${esc(r.id)}"${r.id === (estado.meses.ORSE || estado.mes) ? ' selected' : ''}>${esc(r.descricao.replace(/-1$/, ''))}</option>`).join('');
   d.showModal(); f.elements.nome.focus();
@@ -183,8 +198,10 @@ $('#form-novo').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = new FormData(e.target); const bdi = lerNum(f.get('bdi'));
   if (!(bdi >= 0 && bdi <= 100)) { $('#novo-orc-erro').textContent = 'O BDI precisa ficar entre 0 e 100%.'; return; }
+  const tipo = lerTipologia(f);
+  if (!tipo.tipologia) { $('#novo-orc-erro').textContent = 'Escolha a tipologia da obra: vertical, horizontal ou loteamento.'; return; }
   try {
-    const o = await req('/api/orcamentos', 'POST', { nome: f.get('nome'), cliente: f.get('cliente'), local: f.get('local'), bdi, referencia: f.get('referencia') || undefined });
+    const o = await req('/api/orcamentos', 'POST', { nome: f.get('nome'), cliente: f.get('cliente'), local: f.get('local'), bdi, referencia: f.get('referencia') || undefined, ...tipo });
     $('#dlg-novo-orc').close(); lembrar(o.id); location.hash = rotaOrc(o.id);
   } catch (err) { $('#novo-orc-erro').textContent = err.message; }
 });
@@ -238,6 +255,19 @@ async function abrirOrcamento(id, dados) {
           <label class="curto">BDI (%)<input id="orc-bdi" inputmode="decimal" value="${num2.format(o.bdi)}"></label>
           <label class="curto">Data-base<select id="orc-mes">${((estado.ref && estado.ref.referencias) || []).map((r) =>
             `<option value="${esc(r.id)}"${r.id === o.referencia ? ' selected' : ''}>${esc(r.descricao.replace(/-1$/, ''))}</option>`).join('')}</select></label>
+          <fieldset class="largo tipologia orc-tipologia" data-tipologia id="orc-tipologia">
+            <legend>Tipologia da obra <span>para a produção por torre, pavimento e apartamento, por casa ou por lote</span></legend>
+            <div class="tipo-ops" role="radiogroup" aria-label="Tipologia da obra">
+              ${[['vertical', 'Vertical'], ['horizontal', 'Horizontal'], ['loteamento', 'Loteamento']].map(([v, n]) => `<label><input type="radio" name="orc-tipologia" value="${v}"${o.tipologia === v ? ' checked' : ''}>${n}</label>`).join('')}
+            </div>
+            <div class="tipo-campos" data-tipo="vertical"${o.tipologia === 'vertical' ? '' : ' hidden'}>
+              <label>Torres<input data-orc-rep="torres" inputmode="numeric" value="${o.torres || ''}" placeholder="—"></label>
+              <label>Pavimentos por torre<input data-orc-rep="pavimentos" inputmode="numeric" value="${o.pavimentos || ''}" placeholder="—"></label>
+              <label>Apartamentos por pavimento<input data-orc-rep="aptos_pavimento" inputmode="numeric" value="${o.aptos_pavimento || ''}" placeholder="—"></label>
+            </div>
+            <div class="tipo-campos" data-tipo="horizontal"${o.tipologia === 'horizontal' ? '' : ' hidden'}><label>Número de casas<input data-orc-rep="unidades" inputmode="numeric" value="${o.tipologia === 'horizontal' ? o.unidades || '' : ''}" placeholder="—"></label></div>
+            <div class="tipo-campos" data-tipo="loteamento"${o.tipologia === 'loteamento' ? '' : ' hidden'}><label>Número de lotes<input data-orc-rep="unidades" inputmode="numeric" value="${o.tipologia === 'loteamento' ? o.unidades || '' : ''}" placeholder="—"></label></div>
+          </fieldset>
           <fieldset class="orc-bases"><legend>Bases vigentes neste orçamento <span>a busca de itens procura só nelas; ao salvar, os itens de uma base desmarcada passam a vir das marcadas</span></legend>
             ${basesVigentes(o).todas.map((b) => `<label class="orc-base-op${b.k.startsWith('P') ? ' propria' : ''}"><input type="checkbox" data-orc-base="${esc(b.k)}"${basesVigentes(o).sel.some((x) => x.k === b.k) ? ' checked' : ''}>${esc(b.nome)}</label>`).join('')}
             <div class="orc-bases-salvar" id="orc-bases-salvar" hidden></div>
@@ -313,6 +343,13 @@ function ligarCabecalho(o) {
   // cliente e local aparecem no resumo acima dos campos: redesenha para o resumo acompanhar
   const salvarTexto = async (campo, valor) => { const n = await salvar(campo, valor); if (n) abrirOrcamento(n.id, n); };
   $('#orc-cliente').addEventListener('change', (e) => salvarTexto('cliente', e.target.value));
+  // tipologia e unidades de repetição: gravam na hora (zero ou vazio apaga o número)
+  document.querySelectorAll('#orc-tipologia input[type=radio]').forEach((r) => r.addEventListener('change', () => salvar('tipologia', r.value)));
+  document.querySelectorAll('[data-orc-rep]').forEach((inp) => inp.addEventListener('change', () => {
+    const n = inp.value.trim() === '' ? 0 : Math.round(lerNum(inp.value));
+    if (!(n >= 0)) { inp.value = ''; return; }
+    inp.value = n || ''; salvar(inp.dataset.orcRep, n);
+  }));
   // bases vigentes: a mudança só vale ao salvar; antes, mostra quais itens vão trocar de base
   const basesMarcadas = () => { const l = [...document.querySelectorAll('[data-orc-base]:checked')].map((x) => x.dataset.orcBase);
     return l.length === document.querySelectorAll('[data-orc-base]').length ? '' : l.join(','); };  // todas marcadas = sem restrição

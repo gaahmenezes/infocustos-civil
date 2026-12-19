@@ -70,7 +70,7 @@ const norm = (t) => (t || '').replace(/\s+/g, ' ').trim();
 
   // ---------- orçamento: totais contam e linhas abrem espaço ----------
   await p.goto(R('#/orcamentos')); await p.click('#novo-orc'); await p.waitForSelector('#dlg-novo-orc[open]');
-  await p.fill('[name=nome]', 'Etapa4 teste'); await p.fill('[name=bdi]', '20'); await p.click('#form-novo [type=submit]'); await p.waitForSelector('.planilha');
+  await p.fill('[name=nome]', 'Etapa4 teste'); await p.fill('[name=bdi]', '20'); await p.click('#form-novo input[value=vertical]'); await p.click('#form-novo [type=submit]'); await p.waitForSelector('.planilha');
   const add = async (termo, qtd) => {
     await p.click('[data-pa-modo="item"]'); { const ops = await p.$$eval('#pa-destino option:not([disabled])', (l) => l.map((o) => o.value)); await p.selectOption('#pa-destino', ops[Math.min(0, ops.length - 1)]); } const inp = await p.$('#pa-busca'); await inp.fill(termo);
     await p.waitForSelector('#form-etapa .add-res:not([hidden]) li[data-k]'); await p.keyboard.press('Enter');

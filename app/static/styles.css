@@ -2968,3 +2968,43 @@ html.cab-duas { --topo: 102px; }
 @media (min-width: 601px) {
   .arvore td.cod .cb-base, .prop-tabela td.cod .cb-base { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+
+/* ===================== tipologia da obra e produtividade por serviço ===================== */
+.tipologia { border: 1px solid var(--linha); border-radius: var(--raio); padding: 10px 14px 12px; margin: 0; display: grid; gap: 10px; min-width: 0; }
+.tipologia legend { font-size: var(--fs-13); font-weight: 600; color: var(--tinta-2); padding: 0 4px; }
+.tipologia legend span { font-weight: 400; color: var(--tinta-3); margin-left: 6px; }
+.tipologia > small { color: var(--tinta-2); font-size: var(--fs-12); }
+.tipo-ops { display: flex; flex-wrap: wrap; gap: 8px; }
+.tipo-ops label { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--linha); border-radius: 999px; cursor: pointer; font-weight: 600; font-size: var(--fs-14); }
+.tipo-ops label:has(input:checked) { border-color: var(--acao); background: color-mix(in srgb, var(--acao) 14%, transparent); }
+.tipo-ops input { width: auto; margin: 0; accent-color: var(--acao); }
+.tipo-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.tipo-campos[hidden] { display: none; }
+.tipo-campos label { display: grid; gap: 4px; font-size: var(--fs-13); font-weight: 600; color: var(--tinta-2); }
+.tipo-campos input { padding: 8px 10px; width: 100%; }
+.orc-tipologia { flex: 1 1 100%; }
+
+.prz-obra { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 28px; margin: 8px 0 4px; }
+.prz-obra > div { display: grid; gap: 2px; font-size: var(--fs-13); color: var(--tinta-2); }
+.prz-obra > div b { font-size: var(--fs-16); color: var(--tinta); }
+.prz-obra > div span { font-size: var(--fs-12); }
+.prz-obra label { display: grid; gap: 4px; font-size: var(--fs-13); font-weight: 600; color: var(--tinta-2); }
+.prz-obra input { width: 110px; padding: 8px 10px; text-align: right; }
+.prz-prod input.prz-in { width: 76px; padding: 6px 8px; text-align: right; }
+.prz-prod td.num small { display: block; font-size: var(--fs-11); color: var(--tinta-2); font-weight: 400; white-space: nowrap; }
+.prz-prod td.num { white-space: nowrap; }
+.prz-prod .prz-res { font-size: var(--fs-13); min-width: 160px; }
+.prz-ok { color: var(--baixa, #1f8a4c); font-weight: 600; }
+.prz-falta { color: var(--alta, #c0392b); font-weight: 600; }
+.prz-dica { color: var(--tinta-3); }
+.prz-rep { display: block; margin-top: 4px; font-size: var(--fs-12); color: var(--tinta-2); }
+.prz-rep:empty { display: none; }
+.prz-rep b { color: var(--tinta); font-weight: 600; }
+.prz-sep { margin: 0 8px; color: var(--tinta-3); }
+.prz-prod-etapa .prz-cab td { font-weight: 700; background: var(--superficie-2); }
+.rel-prz-prod td.num small { display: block; font-size: 6.5pt; color: var(--tinta-2); }
+.rel-prz-prod td:last-child { font-size: 7.5pt; }
+/* dentro da gaveta, as regras gerais de campo (largura total, preenchimento) não valem para as opções de tipologia */
+.gaveta-campos .tipo-ops label, .orc-campos .tipo-ops label { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; width: auto; }
+.gaveta-campos .tipo-ops input, .orc-campos .tipo-ops input { width: 16px; height: 16px; min-height: 0; padding: 0; margin: 0; flex: none; box-shadow: none; }
+.prz-prod th:nth-child(2) { min-width: 280px; }

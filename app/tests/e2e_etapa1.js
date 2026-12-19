@@ -57,6 +57,7 @@ const R = (h) => U + (art ? h.replace('#/', '#') : h);
   await p.click('#novo-orc'); await p.waitForSelector('#dlg-novo-orc[open]');
   ok(await p.evaluate(() => document.activeElement.name === 'nome'), 'Painel lateral abre com o foco no nome');
   await p.fill('[name=nome]', 'Etapa1 teste de tela'); await p.fill('[name=cliente]', 'Prefeitura'); await p.fill('[name=bdi]', '20');
+  await p.click('#form-novo input[value=vertical]');
   await p.click('#form-novo [type=submit]'); await p.waitForSelector('.planilha');
   await p.click('[data-pa-modo="item"]'); { const ops = await p.$$eval('#pa-destino option:not([disabled])', (l) => l.map((o) => o.value)); await p.selectOption('#pa-destino', ops[Math.min(0, ops.length - 1)]); } const inp = await p.$('#pa-busca'); await inp.fill('00003');
   await p.waitForSelector('#form-etapa .add-res:not([hidden]) li[data-k]'); await p.keyboard.press('Enter');

@@ -48,6 +48,7 @@ const norm = (t) => t.replace(/\s+/g, ' ');
   await p.screenshot({ path: OUT + '/4_comparativo.png' });
   await p.goto(R('#/orcamentos')); await p.click('#novo-orc'); await p.waitForSelector('#dlg-novo-orc[open]');
   await p.fill('[name=nome]', 'Reforma de escola'); await p.selectOption('[name=referencia]', '2026-05'); await p.fill('[name=bdi]', '24,23');
+  await p.click('#form-novo input[value=vertical]');
   await p.click('#form-novo [type=submit]'); await p.waitForSelector('.planilha');
   const add = async (termo, qtd) => {
     await p.click('[data-pa-modo="item"]'); { const ops = await p.$$eval('#pa-destino option:not([disabled])', (l) => l.map((o) => o.value)); await p.selectOption('#pa-destino', ops[Math.min(0, ops.length - 1)]); } const inp = await p.$('#pa-busca'); await inp.fill(termo);

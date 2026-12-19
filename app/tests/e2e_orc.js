@@ -9,6 +9,7 @@ const U = 'http://localhost:8000';
   await p.goto(U + '/#/orcamentos'); await p.click('#novo-orc'); await p.waitForSelector('#dlg-novo-orc[open]');
   await p.fill('[name=nome]', 'Reforma da Escola Estadual Rio Branco'); await p.fill('[name=cliente]', 'Secretaria de Educação');
   await p.fill('[name=local]', 'Aracaju/SE'); await p.fill('[name=bdi]', '24,23');
+  await p.click('#form-novo input[value=vertical]');
   await p.click('#form-novo [type=submit]'); await p.waitForSelector('.planilha');
   ok(/#\/orcamento\/\d+/.test(p.url()), 'Criou orçamento e abriu a planilha');
   const add = async (etapaIdx, termo, qtd) => {
