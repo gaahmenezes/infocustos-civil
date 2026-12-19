@@ -40,6 +40,16 @@ const przQuemEtapa = (e) => Object.entries(e.horas_prazo || {}).sort((a, b) => b
 // ---------- produtividade por serviço: equipe e prazo de cada serviço, com todos os profissionais da composição ----------
 const prodFmt = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
 const diaFmt = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+// índice da composição (h/un) de um profissional: editável; editado, mostra o da composição e o botão de salvar nela
+function przIndice(i, k, nomes) {
+  const base = (i.indice_base || {})[k]; if (!(base > 0)) return '';
+  const ed = (i.indice || {})[k]; const un = esc(unid(i.unidade)); const nome = esc(nomes[k] || k);
+  return `<span class="prz-ind${ed ? ' prz-ind-ed' : ''}"><input class="prz-in prz-ind-in" inputmode="decimal" data-prz-item="${i.id}" data-campo="indice" data-prof-ind="${esc(k)}"
+      value="${huFmt.format(ed || base)}" aria-label="${nome}: índice em horas por ${un} no item ${esc(i.numero)}"> h/${un}
+    ${ed ? `<small>composição: ${huFmt.format(base)} · <button type="button" class="link-acao" data-ind-voltar="${esc(k)}" data-prz-item="${i.id}">voltar</button></small>
+      ${i.salva_na_composicao ? `<button type="button" class="botao botao-p" data-ind-salvar="${esc(k)}" data-prz-item="${i.id}">Salvar na composição</button>`
+        : '<small>Composição oficial: o índice vale só neste orçamento.</small>'}` : ''}</span>`;
+}
 const NOME_TIPO = { vertical: 'Vertical', loteamento: 'Loteamento', horizontal: 'Horizontal' };
 function przProd(i, jornada, fator) {
   const q = Number(i.quantidade) || 0, d = Number(i.prazo_dias) || 0, j = jornada || 8, eq = i.equipe || {};
@@ -102,9 +112,9 @@ function przQuadroProd(o, dados, fator, nomes) {
         <td class="desc">${esc(i.descricao)}<span class="prz-rep" data-saida="rep">${sd.rep}</span></td>
         <td class="num">${qtdFmt.format(i.quantidade)} ${esc(unid(i.unidade))}</td>
         <td class="num">${horasFmt.format(przSoma(i.horas) * fator)} h</td>
-        <td class="prz-eqs">${Object.entries(i.horas).sort((x, y) => y[1] - x[1]).map(([k, h]) => `<label class="prz-eq"><span>${esc(nomes[k] || k)}${Number(i.quantidade) > 0 ? `<em class="prz-ind">${huFmt.format(h * fator / Number(i.quantidade))} h/${esc(unid(i.unidade))}</em>` : ''}</span>
+        <td class="prz-eqs">${Object.entries(i.horas).sort((x, y) => y[1] - x[1]).map(([k]) => `<div class="prz-eq"><span>${esc(nomes[k] || k)}${przIndice(i, k, nomes)}</span>
           <input class="prz-in" inputmode="decimal" data-prz-item="${i.id}" data-campo="equipe" data-prof="${esc(k)}" value="${(i.equipe || {})[k] ? qtdFmt.format(i.equipe[k]) : ''}" placeholder="—" aria-label="${esc(nomes[k] || k)}: pessoas no item ${esc(i.numero)}">
-          <small data-saida-prof="${esc(k)}">${sd.prof[k] || ''}</small></label>`).join('')}</td>
+          <small data-saida-prof="${esc(k)}">${sd.prof[k] || ''}</small></div>`).join('')}</td>
         <td class="num"><input class="prz-in" inputmode="decimal" data-prz-item="${i.id}" data-campo="prazo_dias" value="${i.prazo_dias ? qtdFmt.format(i.prazo_dias) : ''}" placeholder="—" aria-label="Prazo do item ${esc(i.numero)}, em dias úteis"></td>
         <td class="num" data-saida="dia">${sd.dia}</td><td class="num" data-saida="hora">${sd.hora}</td><td class="prz-res" data-saida="res">${sd.res}</td></tr>`; }).join('')}</tbody>`).join('');
   return `<div class="prz-tit-linha"><h3 class="prz-tit">Produtividade por serviço</h3></div>
@@ -113,11 +123,35 @@ function przQuadroProd(o, dados, fator, nomes) {
       <label>Jornada (horas por dia útil)<input id="prz-jornada" inputmode="decimal" value="${qtdFmt.format(obra.jornada)}"></label>
     </div>
     <p class="sub">Para cada serviço, informe quantas pessoas de cada profissional da composição (pedreiro, servente, ajudante...) e o prazo de entrega em dias úteis. Cada profissional leva as horas dele divididas pelas pessoas dele; o serviço fica pronto quando o que mais demora termina${fator !== 1 ? '. Horas já com a produtividade informada' : ''}.</p>
-    <div class="tabela-rola"><table class="planilha prz-tab prz-prod"><thead><tr><th>Item</th><th>Serviço</th><th class="num">Quant.</th><th class="num">Horas (todos)</th><th>Equipe (pessoas por profissional) e índice da composição</th><th class="num">Prazo (dias úteis)</th><th class="num">Produção por dia</th><th class="num">Produção por hora</th><th>Resultado</th></tr></thead>${linhas}</table></div>`;
+    <div class="tabela-rola"><table class="planilha prz-tab prz-prod"><thead><tr><th>Item</th><th>Serviço</th><th class="num">Quant.</th><th class="num">Horas (todos)</th><th>Equipe (pessoas por profissional) e índice (editável)</th><th class="num">Prazo (dias úteis)</th><th class="num">Produção por dia</th><th class="num">Produção por hora</th><th>Resultado</th></tr></thead>${linhas}</table></div>`;
 }
 function przLigarProd(o, dados, fator, refazer, nomes) {
   const corpo = $('#orc-corpo');
-  corpo.querySelectorAll('.prz-in').forEach((inp) => inp.addEventListener('change', async () => {
+  const gravarIndice = async (i, prof, v) => {
+    if (window.sinal) sinal('Salvando…', 'salvando', 0);
+    try { const n = await req(`/api/itens/${i.id}`, 'PATCH', { indice_prof: { [prof]: v } }); ORC.atual = n; if (window.sinal) sinal('Salvo'); }
+    catch (err) { if (window.semSinal) semSinal(); avisar(esc(err.message)); }
+    refazer();
+  };
+  corpo.querySelectorAll('.prz-ind-in').forEach((inp) => inp.addEventListener('change', () => {
+    const v = inp.value.trim() === '' ? 0 : lerNum(inp.value);
+    const i = dados.itens.find((x) => String(x.id) === inp.dataset.przItem); if (!i) return;
+    if (!(v >= 0)) { inp.value = huFmt.format((i.indice || {})[inp.dataset.profInd] || i.indice_base[inp.dataset.profInd]); return; }
+    const base = i.indice_base[inp.dataset.profInd];
+    gravarIndice(i, inp.dataset.profInd, v && Math.abs(v - base) > 1e-9 ? v : 0);
+  }));
+  corpo.querySelectorAll('[data-ind-voltar]').forEach((bt) => bt.addEventListener('click', (e) => {
+    e.preventDefault(); const i = dados.itens.find((x) => String(x.id) === bt.dataset.przItem); if (i) gravarIndice(i, bt.dataset.indVoltar, 0);
+  }));
+  corpo.querySelectorAll('[data-ind-salvar]').forEach((bt) => bt.addEventListener('click', async (e) => {
+    e.preventDefault(); const i = dados.itens.find((x) => String(x.id) === bt.dataset.przItem); if (!i) return;
+    const k = bt.dataset.indSalvar, un = unid(i.unidade);
+    if (!confirm(`Salvar ${huFmt.format(i.indice[k])} h/${un} de ${nomes[k] || k} na composição ${i.codigo}?\n\nO coeficiente muda na composição da base própria e o custo deste item é atualizado. Outros orçamentos que usam esta composição recebem o aviso de preço desatualizado.`)) return;
+    bt.disabled = true; if (window.sinal) sinal('Salvando…', 'salvando', 0);
+    try { const n = await req(`/api/itens/${i.id}/indice/composicao`, 'POST', { prof: k }); ORC.atual = n; PRZ.dados = null; await abrirOrcamento(n.id, n); if (window.sinal) sinal('Salvo na composição'); }
+    catch (err) { bt.disabled = false; if (window.semSinal) semSinal(); avisar(esc(err.message)); }
+  }));
+  corpo.querySelectorAll('.prz-in:not(.prz-ind-in)').forEach((inp) => inp.addEventListener('change', async () => {
     const v = inp.value.trim() === '' ? 0 : lerNum(inp.value);
     if (!(v >= 0)) { inp.value = ''; return; }
     const i = dados.itens.find((x) => String(x.id) === inp.dataset.przItem); if (!i) return;

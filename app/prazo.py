@@ -17,7 +17,8 @@ import re
 import unicodedata
 from collections import defaultdict
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font
@@ -143,13 +144,20 @@ def mao_de_obra(o):
                 h = horas_do_item(b, i, o['referencia'])
                 if h is None:
                     sem_dados += 1
-                horas = {}
+                horas, base_ind, editado = {}, {}, {}
+                q = i['quantidade'] or 0
+                ind = _equipe(i.get('indice_prof'))  # índice editado na simulação: troca as horas do profissional
                 for k, v in (h or {}).items():
                     p = profs.setdefault(k, {'chave': k, 'nome': v['nome'], 'horas': 0.0, 'meses': 0.0, 'horas_prazo': 0.0})
-                    p['horas'] += v['h']; p['meses'] += v['mes']
-                    if v['h']:
-                        horas[k] = round(v['h'], 4)
-                        por_etapa[e['id']][k] += v['h']
+                    hk = v['h']
+                    if hk and q > 0:
+                        base_ind[k] = round(hk / q, 6)
+                        if ind.get(k):
+                            editado[k] = ind[k]; hk = ind[k] * q
+                    p['horas'] += hk; p['meses'] += v['mes']
+                    if hk:
+                        horas[k] = round(hk, 4)
+                        por_etapa[e['id']][k] += hk
                 quem = principal(horas)
                 if quem:
                     prazo_etapa[e['id']][quem] += horas[quem]
@@ -157,7 +165,9 @@ def mao_de_obra(o):
                 itens.append({'id': i['id'], 'numero': i['numero'], 'etapa_id': e['id'], 'tipo': i['tipo'], 'base': i['base'],
                               'codigo': i['codigo'], 'descricao': i['descricao'], 'unidade': i['unidade'], 'quantidade': i['quantidade'],
                               'horas': horas, 'principal': quem, 'horas_prazo': {quem: horas[quem]} if quem else {}, 'sem_dados': h is None,
-                              'equipe': _equipe(i.get('equipe_prof')), 'prazo_dias': i.get('prazo_dias')})
+                              'equipe': _equipe(i.get('equipe_prof')), 'prazo_dias': i.get('prazo_dias'),
+                              'indice_base': base_ind, 'indice': editado,
+                              'salva_na_composicao': i['base'] == 'PROPRIA' and i['tipo'] == 'servico'})
     # cada nível soma o que está dentro (as etapas vêm na ordem da planilha: as de dentro logo depois da mãe)
     etapas = [{'id': e['id'], 'numero': e['numero'], 'nivel': e['nivel'], 'titulo': e['titulo'], 'pai_id': e.get('pai_id'),
                'horas_proprias': {k: round(v, 4) for k, v in por_etapa[e['id']].items()},
@@ -182,6 +192,53 @@ def mao_de_obra(o):
             'etapas': etapas, 'itens': itens, 'sem_dados': sem_dados, 'obra': obra(o),
             'horas_total': round(sum(p['horas'] for p in lista), 2),
             'horas_todas': round(sum(p['horas_todas'] for p in lista), 2)}
+
+
+class SalvarIndice(BaseModel):
+    prof: str = Field(..., min_length=1, max_length=80)
+
+
+@router.post('/itens/{iid}/indice/composicao')
+def salvar_indice(iid: int, d: SalvarIndice):
+    """Leva o índice editado de um profissional para a composição própria do item (ajusta o coeficiente dele)."""
+    import proprias
+    with orc_mod.orc() as c:
+        i = c.execute('SELECT * FROM item WHERE id = ?', (iid,)).fetchone()
+        if not i:
+            raise HTTPException(404, 'Item não encontrado.')
+        o = c.execute('SELECT referencia FROM orcamento WHERE id = ?', (i['orcamento_id'],)).fetchone()
+    if i['base'] != 'PROPRIA' or i['tipo'] != 'servico':
+        raise HTTPException(409, 'Só dá para salvar na composição quando ela é de base própria. Composições da SINAPI, ORSE e SICRO não podem ser alteradas.')
+    novo = _equipe(i['indice_prof']).get(d.prof)
+    if not novo:
+        raise HTTPException(422, 'Edite o índice deste profissional antes de salvar na composição.')
+    ref = i['referencia'] or o['referencia']
+    destino = {}
+    with orc_mod._base_conn() as b, proprias._calculo(ref) as calc:
+        comp = calc.composicao(i['codigo'])
+        _propria(b, calc, i['codigo'], 1.0, destino)
+    atual = (destino.get(d.prof) or {}).get('h') or 0.0
+    nome = (destino.get(d.prof) or {}).get('nome') or d.prof
+    diretos = [it for it in comp['itens'] if not it['eh_servico'] and it['secao'] == 'MAO_DE_OBRA'
+               and (it['unidade'] or '').strip().lower() in UNIDADE_HORA and profissional(it['descricao'])[0] == d.prof]
+    if not diretos:
+        raise HTTPException(409, f'{nome} vem de uma composição auxiliar dentro de {comp["codigo"]}. Altere o coeficiente na composição auxiliar.')
+    soma = sum(it['qtd'] or 0 for it in diretos)
+    alvo = soma + (novo - atual)  # o que vem das auxiliares fica como está; os itens diretos levam a diferença
+    if alvo <= 0 or soma <= 0:
+        raise HTTPException(409, f'Esse índice fica abaixo do que {nome} já tem nas composições auxiliares. Altere a auxiliar.')
+    with proprias.gravando() as c:
+        for it in diretos:
+            c.execute('UPDATE composicao_propria_item SET qtd = ? WHERE id = ?', (round(it['qtd'] * alvo / soma, 8), it['id']))
+        proprias._tocar(c, comp['id'])
+    novo_preco = (proprias.preco('servico', i['codigo'], ref) or {}).get('preco')
+    with orc_mod.orc() as c:
+        ind = _equipe(i['indice_prof']); ind.pop(d.prof, None)  # a composição já tem o índice: sai da simulação
+        c.execute('UPDATE item SET indice_prof = ? WHERE id = ?', (json.dumps(ind, ensure_ascii=False) if ind else '', iid))
+        if novo_preco is not None:  # este item já sai com o preço novo; os outros orçamentos recebem o aviso de preço desatualizado
+            c.execute('UPDATE item SET custo_unit = ? WHERE id = ?', (novo_preco, iid))
+        c.execute('UPDATE orcamento SET atualizado_em = ? WHERE id = ?', (orc_mod.agora(), i['orcamento_id']))
+        return orc_mod.calcular(c, i['orcamento_id'])
 
 
 JORNADA = 8.0  # horas por dia útil, quando o orçamento não informa outra

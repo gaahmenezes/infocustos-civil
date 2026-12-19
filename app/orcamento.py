@@ -120,6 +120,7 @@ class NovoItem(BaseModel):
 class EdicaoItem(BaseModel):
     quantidade: Optional[float] = Field(None, ge=0)
     equipe_prof: Optional[dict[str, float]] = Field(None, max_length=40)  # pessoas de cada profissional da composição; {} = apagar
+    indice_prof: Optional[dict[str, float]] = Field(None, max_length=40)  # índice h/un editado por profissional; 0 = volta ao da composição
     prazo_dias: Optional[float] = Field(None, ge=0, le=10000)  # prazo de entrega do serviço em dias úteis; 0 = apagar
     etapa_id: Optional[int] = None
     ordem: Optional[int] = None
@@ -570,9 +571,10 @@ def duplicar(oid: int):
             mapa[e['id']] = eid
             for i in e['itens']:
                 c.execute('''INSERT INTO item (orcamento_id, etapa_id, ordem, tipo, base, codigo, descricao, unidade, quantidade, custo_unit, referencia,
-                                               equipe_prof, prazo_dias)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)''', (novo, eid, i['ordem'], i['tipo'], i['base'], i['codigo'], i['descricao'],
-                                                     i['unidade'], i['quantidade'], i['custo_cheio'], i['referencia'], i.get('equipe_prof') or '', i.get('prazo_dias')))
+                                               equipe_prof, prazo_dias, indice_prof)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)''', (novo, eid, i['ordem'], i['tipo'], i['base'], i['codigo'], i['descricao'],
+                                                     i['unidade'], i['quantidade'], i['custo_cheio'], i['referencia'], i.get('equipe_prof') or '', i.get('prazo_dias'),
+                                                     i.get('indice_prof') or ''))
         return calcular(c, novo)
 
 
@@ -870,6 +872,19 @@ def editar_item(iid: int, d: EdicaoItem):
                 if v:
                     eq[k] = v
             c.execute('UPDATE item SET equipe_prof = ? WHERE id = ?', (json.dumps(eq, ensure_ascii=False) if eq else '', iid))
+        if d.indice_prof is not None:
+            try:
+                ind = json.loads(i['indice_prof'] or '{}')
+            except ValueError:
+                ind = {}
+            for k, v in d.indice_prof.items():
+                if not (0 <= v <= 100000) or len(k) > 80:
+                    raise HTTPException(422, 'Índice inválido: informe as horas por unidade, de 0 a 100.000.')
+                if v:
+                    ind[k] = v
+                else:
+                    ind.pop(k, None)  # 0 volta ao índice da composição
+            c.execute('UPDATE item SET indice_prof = ? WHERE id = ?', (json.dumps(ind, ensure_ascii=False) if ind else '', iid))
         if d.etapa_id is not None and d.etapa_id != i['etapa_id']:
             if not c.execute('SELECT 1 FROM etapa WHERE id = ? AND orcamento_id = ?', (d.etapa_id, i['orcamento_id'])).fetchone():
                 raise HTTPException(404, 'Etapa não encontrada neste orçamento.')

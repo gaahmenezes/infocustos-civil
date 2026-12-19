@@ -123,6 +123,7 @@ COLUNAS_NOVAS = (('orcamento', 'sem_complementares', 'INTEGER NOT NULL DEFAULT 0
                  # produtividade de cada serviço: equipe por profissional da composição ({"pedreiro": 2, "servente": 1}, em JSON)
                  # e prazo de entrega em dias úteis
                  ('item', 'equipe_prof', "TEXT DEFAULT ''"),
+                 ('item', 'indice_prof', "TEXT DEFAULT ''"),  # índice h/un editado por profissional (simulação do prazo)
                  ('item', 'prazo_dias', 'DOUBLE PRECISION'))
 
 if POSTGRES:

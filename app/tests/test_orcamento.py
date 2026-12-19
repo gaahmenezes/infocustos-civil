@@ -334,3 +334,56 @@ def test_tipologia_e_produtividade_por_servico():
         c.delete(f"/api/orcamentos/{cp['id']}")
     finally:
         c.delete(f"/api/orcamentos/{o['id']}")
+
+
+def test_indice_editavel_e_salvo_na_composicao_propria():
+    bid = c.post('/api/proprias/bases', json={'nome': 'Base índice'}).json()['id']
+    ped = c.post('/api/proprias/insumos', json={'descricao': 'Pedreiro índice', 'unidade': 'h', 'tipo': 'MAO_DE_OBRA', 'preco': 20.0, 'base_id': bid}).json()['codigo']
+    ser = c.post('/api/proprias/insumos', json={'descricao': 'Servente índice', 'unidade': 'h', 'tipo': 'MAO_DE_OBRA', 'preco': 10.0, 'base_id': bid}).json()['codigo']
+    k = c.post('/api/proprias/composicoes', json={'descricao': 'Reboco índice', 'unidade': 'm2', 'base_id': bid}).json()['codigo']
+    c.post(f'/api/proprias/composicoes/{k}/itens', json={'tipo': 'insumo', 'base': 'PROPRIA', 'codigo': ped, 'qtd': 0.5})
+    c.post(f'/api/proprias/composicoes/{k}/itens', json={'tipo': 'insumo', 'base': 'PROPRIA', 'codigo': ser, 'qtd': 0.25})
+    o = c.post('/api/orcamentos', json={'nome': 'Índice', 'bdi': 0}).json()
+    o2 = None
+    try:
+        o = c.post(f"/api/orcamentos/{o['id']}/itens", json={'tipo': 'servico', 'base': 'PROPRIA', 'codigo': k, 'quantidade': 100}).json()
+        assert o['custo_total'] == 1250.0
+        i = itens_de(o)[0]
+        it = c.get(f"/api/orcamentos/{o['id']}/mao-de-obra").json()['itens'][0]
+        prof = next(x for x in it['horas'] if x.startswith('pedreiro'))
+        assert it['indice_base'][prof] == 0.5 and it['indice'] == {} and it['salva_na_composicao'] and it['horas'][prof] == 50
+        # editar o índice só muda as horas da simulação, não o custo
+        o = c.patch(f"/api/itens/{i['id']}", json={'indice_prof': {prof: 0.4}}).json()
+        assert o['custo_total'] == 1250.0
+        it = c.get(f"/api/orcamentos/{o['id']}/mao-de-obra").json()['itens'][0]
+        assert it['indice'] == {prof: 0.4} and it['indice_base'][prof] == 0.5 and it['horas'][prof] == 40
+        # 0 volta ao índice da composição
+        c.patch(f"/api/itens/{i['id']}", json={'indice_prof': {prof: 0}})
+        assert c.get(f"/api/orcamentos/{o['id']}/mao-de-obra").json()['itens'][0]['indice'] == {}
+        assert c.post(f"/api/itens/{i['id']}/indice/composicao", json={'prof': prof}).status_code == 422
+        # salvar na composição: muda o coeficiente, o custo e sai da simulação
+        c.patch(f"/api/itens/{i['id']}", json={'indice_prof': {prof: 0.4}})
+        o = c.post(f"/api/itens/{i['id']}/indice/composicao", json={'prof': prof}).json()
+        assert o['custo_total'] == 1050.0  # 100 × (0,4 × 20 + 0,25 × 10)
+        comp = c.get(f'/api/proprias/composicoes/{k}').json()
+        assert sorted(round(x['qtd'], 6) for x in comp['itens']) == [0.25, 0.4]
+        it = c.get(f"/api/orcamentos/{o['id']}/mao-de-obra").json()['itens'][0]
+        assert it['indice'] == {} and it['indice_base'][prof] == 0.4
+        # composição oficial: o índice vale na simulação, mas não sobe para a SINAPI
+        o2 = c.post('/api/orcamentos', json={'nome': 'Índice oficial', 'bdi': 0}).json()
+        o2 = c.post(f"/api/orcamentos/{o2['id']}/itens", json={'tipo': 'servico', 'base': 'SINAPI', 'codigo': '87878', 'quantidade': 100}).json()
+        j = itens_de(o2)[0]
+        it = c.get(f"/api/orcamentos/{o2['id']}/mao-de-obra").json()['itens'][0]
+        pk = next(iter(it['horas']))
+        assert not it['salva_na_composicao']
+        c.patch(f"/api/itens/{j['id']}", json={'indice_prof': {pk: 0.1}})
+        assert c.get(f"/api/orcamentos/{o2['id']}/mao-de-obra").json()['itens'][0]['horas'][pk] == 10
+        assert c.post(f"/api/itens/{j['id']}/indice/composicao", json={'prof': pk}).status_code == 409
+        # a cópia do orçamento leva o índice editado
+        dup = c.post(f"/api/orcamentos/{o2['id']}/duplicar").json()
+        assert itens_de(dup)[0]['indice_prof']
+        c.delete(f"/api/orcamentos/{dup['id']}")
+    finally:
+        c.delete(f"/api/orcamentos/{o['id']}")
+        if o2:
+            c.delete(f"/api/orcamentos/{o2['id']}")
