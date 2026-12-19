@@ -26,14 +26,13 @@ const U = 'http://localhost:8000';
     'A aba não tem prazo estimado da obra, cronograma nem histograma');
   // produtividade por serviço: equipe e prazo de cada serviço, com todos os profissionais
   const linha = await p.$('.prz-prod tr.prz-item');
-  const profs = await linha.$$('input[data-prof]');
-  ok(profs.length >= 2 && !!(await p.$('#prz-jornada')), `Quadro de produtividade com equipe por profissional da composição (${profs.length} profissionais no 1º serviço)`);
-  await profs[0].fill('3'); await profs[0].press('Tab'); await p.waitForTimeout(500);
-  ok(/Informe a equipe de/.test(await linha.$eval('[data-saida="res"]', (x) => x.textContent)), 'Equipe incompleta: pede os profissionais que faltam');
-  for (const x of profs.slice(1)) { await x.fill('2'); await x.press('Tab'); await p.waitForTimeout(300); }
-  await p.waitForTimeout(500);
+  const saidas = await linha.$$('[data-saida-prof]');
+  ok(saidas.length >= 2 && !(await linha.$('input[data-prof]')) && !!(await p.$('#prz-jornada')), `Equipe calculada por profissional, sem campo de equipe (${saidas.length} profissionais no 1º serviço)`);
+  ok(/Informe o prazo/.test(await linha.$eval('[data-saida="res"]', (x) => x.textContent)), 'Sem prazo: pede o prazo');
+  const pz = await linha.$('input[data-campo=prazo_dias]'); await pz.fill('2'); await pz.press('Tab'); await p.waitForTimeout(600);
   const res = await linha.$eval('[data-saida="res"]', (x) => x.textContent);
-  ok(/Entrega em/.test(res) && /quem mais demora/.test(res), `Com a equipe completa, mostra em quantos dias entrega e quem mais demora: "${res.trim()}"`);
+  const nums = await linha.$$eval('[data-saida-prof] b', (l) => l.map((x) => Number(x.textContent)));
+  ok(/Equipe de \d+ pessoas?/.test(res) && /termina em/.test(res) && nums.every((n) => n >= 1), `Com o prazo, calcula a equipe de cada profissional (${nums.join(', ')}): "${res.replace(/\s+/g, ' ').trim()}"`);
   // produtividade de 50% dobra as horas
   const horas = async () => Number((await p.textContent('.prz-resumo div:nth-child(1) b')).replace(/[^\d,]/g, '').replace(',', '.'));
   const h100 = await horas();

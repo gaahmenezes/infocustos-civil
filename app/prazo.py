@@ -165,7 +165,7 @@ def mao_de_obra(o):
                 itens.append({'id': i['id'], 'numero': i['numero'], 'etapa_id': e['id'], 'tipo': i['tipo'], 'base': i['base'],
                               'codigo': i['codigo'], 'descricao': i['descricao'], 'unidade': i['unidade'], 'quantidade': i['quantidade'],
                               'horas': horas, 'principal': quem, 'horas_prazo': {quem: horas[quem]} if quem else {}, 'sem_dados': h is None,
-                              'equipe': _equipe(i.get('equipe_prof')), 'prazo_dias': i.get('prazo_dias'),
+                              'prazo_dias': i.get('prazo_dias'),
                               'indice_base': base_ind, 'indice': editado,
                               'salva_na_composicao': i['base'] == 'PROPRIA' and i['tipo'] == 'servico'})
     # cada nível soma o que está dentro (as etapas vêm na ordem da planilha: as de dentro logo depois da mãe)
@@ -270,27 +270,23 @@ def _equipe(txt):
 
 
 def produtividade(i, jornada, fator=1.0):
-    """Produtividade de um serviço com a equipe de cada profissional da composição e o prazo informados.
-    Cada profissional leva (horas dele) / (pessoas dele × jornada) dias; o serviço fica pronto quando o mais lento termina.
-    Com a equipe completa: produção por dia e por hora e em quantos dias entrega. Com o prazo: produção necessária por dia
-    e por hora e quantas pessoas de cada profissional são precisas. Com os dois: se a equipe entrega no prazo."""
+    """Equipe de um serviço calculada pelo prazo informado. Cada profissional da composição precisa de
+    (horas dele) / (prazo × jornada) pessoas, arredondado para cima; com a equipe arredondada, o serviço termina quando
+    o mais lento termina (pode sobrar folga). Produção por dia e por hora: a quantidade dividida pelo prazo."""
     q = i.get('quantidade') or 0
     horas = {k: v * fator for k, v in (i.get('horas') or {}).items() if v}
     h = sum(horas.values())
-    eq, d, j = i.get('equipe') or {}, i.get('prazo_dias') or 0, jornada or JORNADA
+    d, j = i.get('prazo_dias') or 0, jornada or JORNADA
     if not q or not h:
         return None
-    r = {'horas': h, 'hu': h / q, 'faltam': [k for k in horas if not eq.get(k)]}
-    if eq and not r['faltam']:
+    r = {'horas': h, 'hu': h / q}
+    if d:
+        exata = {k: v / (d * j) for k, v in horas.items()}
+        eq = {k: max(1, math.ceil(v - 1e-9)) for k, v in exata.items()}
         dias = {k: horas[k] / (eq[k] * j) for k in horas}
         gargalo = max(dias, key=dias.get)
-        r.update(dias_prof=dias, gargalo=gargalo, dias_equipe=dias[gargalo], pessoas=sum(eq[k] for k in horas),
-                 dia_equipe=q / dias[gargalo], hora_equipe=q / (dias[gargalo] * j))
-    if d:
-        r.update(dia_prazo=q / d, hora_prazo=q / (d * j), nec_prof={k: math.ceil(v / (d * j) - 1e-9) for k, v in horas.items()})
-    if 'dias_equipe' in r and d:
-        r['atende'] = r['dias_equipe'] <= d + 1e-9
-    r['dia'] = r.get('dia_equipe', r.get('dia_prazo'))  # ritmo usado nas unidades de repetição: o da equipe, senão o do prazo
+        r.update(equipe=eq, equipe_exata=exata, pessoas=sum(eq.values()), dias_prof=dias, gargalo=gargalo,
+                 dias_real=dias[gargalo], dia=q / d, hora=q / (d * j))
     return r
 
 
@@ -377,15 +373,14 @@ def _aba_produtividade(wb, o, dados, f):
     rep = ob['repeticao']
     tipo = TIPO_NOME.get(ob['tipologia'], 'não informada')
     ws['A2'] = (f"Tipologia: {tipo}" + (': ' + ', '.join(f"{x['n']} {x['plural'] if x['n'] != 1 else x['nome']}" for x in rep) if rep else '') +
-                f". Jornada de {j:g} h por dia útil. Horas de todos os profissionais da composição.")
+                f". Jornada de {j:g} h por dia útil. A equipe de cada profissional sai do prazo: horas ÷ (prazo × jornada), arredondado para cima.")
     nomes = {p['chave']: p['nome'] for p in dados['profissionais'] + dados.get('acompanham', []) + dados['mensais']}
     num = lambda v: f'{v:g}'.replace('.', ',')
-    cab = ['Item', 'Serviço', 'Quant.', 'Un.', 'Horas (todos)', 'Índice por profissional (h/un.)', 'Equipe por profissional', 'Prazo (dias úteis)', 'Produção por dia (equipe)',
-           'Produção por hora (equipe)', 'Dias com a equipe', 'Quem limita', 'Produção por dia (prazo)', 'Produção por hora (prazo)',
-           'Pessoas para o prazo', 'Atende']
+    cab = ['Item', 'Serviço', 'Quant.', 'Un.', 'Horas (todos)', 'Índice por profissional (h/un.)', 'Prazo (dias úteis)',
+           'Equipe calculada (pessoas)', 'Total de pessoas', 'Produção por dia', 'Produção por hora', 'Termina em (dias, equipe arredondada)', 'Quem mais demora']
     for x in rep:
         cab += [f"Quant. por {x['nome']}", f"Dias por {x['nome']}"]
-    orc_mod._cab(ws, 4, cab, [8, 60, 12, 6, 12, 34, 34, 10, 14, 14, 12, 22, 14, 14, 34, 9] + [12, 11] * len(rep))
+    orc_mod._cab(ws, 4, cab, [8, 60, 12, 6, 12, 34, 10, 34, 10, 14, 14, 14, 22] + [12, 11] * len(rep))
     linha = 4
     por_etapa = defaultdict(list)
     for i in dados['itens']:
@@ -401,15 +396,11 @@ def _aba_produtividade(wb, o, dados, f):
             linha += 1
             r = produtividade(i, j, f) or {}
             q = i['quantidade'] or 0
-            eq = i.get('equipe') or {}
             ind = ', '.join(f"{nomes.get(k, k)} {h * f / q:.4f}".replace('.', ',') + f" h/{i['unidade']}"
                             for k, h in sorted((i.get('horas') or {}).items(), key=lambda x: -x[1])) if q else None
-            vals = [i['numero'], i['descricao'], q, i['unidade'], r.get('horas'), ind,
-                    ', '.join(f"{nomes.get(k, k)} {num(v)}" for k, v in eq.items()) or None, i.get('prazo_dias'),
-                    r.get('dia_equipe'), r.get('hora_equipe'), r.get('dias_equipe'), nomes.get(r.get('gargalo'), r.get('gargalo')),
-                    r.get('dia_prazo'), r.get('hora_prazo'),
-                    ', '.join(f"{nomes.get(k, k)} {v}" for k, v in (r.get('nec_prof') or {}).items()) or None,
-                    ('sim' if r.get('atende') else 'não') if 'atende' in r else None]
+            vals = [i['numero'], i['descricao'], q, i['unidade'], r.get('horas'), ind, i.get('prazo_dias'),
+                    ', '.join(f"{nomes.get(k, k)} {v}" for k, v in (r.get('equipe') or {}).items()) or None, r.get('pessoas'),
+                    r.get('dia'), r.get('hora'), r.get('dias_real'), nomes.get(r.get('gargalo'), r.get('gargalo'))]
             for x in rep:
                 qu = q / x['n']
                 vals += [qu, (qu / r['dia']) if r.get('dia') else None]

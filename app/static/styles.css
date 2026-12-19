@@ -3011,7 +3011,7 @@ html.cab-duas { --topo: 102px; }
 .tabela-rola:has(> .prz-prod) { overflow-x: auto; }
 .prz-prod thead th { position: static; }
 .prz-eqs { min-width: 260px; }
-.prz-eq { display: grid; grid-template-columns: minmax(0, 1fr) 64px 62px; align-items: start; gap: 6px; font-size: var(--fs-12); line-height: 1.25; color: var(--tinta-2); }
+.prz-eq { display: grid; grid-template-columns: minmax(0, 1fr) 64px; align-items: start; gap: 6px; font-size: var(--fs-12); line-height: 1.25; color: var(--tinta-2); }
 .prz-eq + .prz-eq { margin-top: 4px; }
 .prz-eq span { overflow-wrap: anywhere; }
 .prz-prod .prz-eq input.prz-in { width: 64px; }
@@ -3028,3 +3028,7 @@ html.cab-duas { --topo: 102px; }
 .prz-ind-ed input.prz-ind-in { border-color: var(--acao); background: color-mix(in srgb, var(--acao) 10%, var(--superficie)); }
 .rel-prz-prod .rel-eq small { display: block; font-size: 6.5pt; color: var(--tinta-2); }
 .prz-eq > small { padding-top: 8px; }
+.prz-eq-n { display: flex; flex-direction: column; align-items: flex-end; text-align: right; padding-top: 2px; font-variant-numeric: tabular-nums; }
+.prz-eq-n b { font-size: var(--fs-16); color: var(--tinta); line-height: 1.1; }
+.prz-eq-n small { font-size: var(--fs-11); color: var(--tinta-3); white-space: nowrap; }
+.prz-prod .prz-res small + small { margin-top: 4px; }
