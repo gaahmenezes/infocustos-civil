@@ -398,7 +398,7 @@ def exportar(oid: int, produtividade: float = Query(100, gt=0, le=300)):
     _aba_produtividade(wb, o, dados, f)
     buf = io.BytesIO(); wb.save(buf); buf.seek(0)
     return StreamingResponse(buf, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                             headers={'Content-Disposition': orc_mod.disposicao(f"prazo_{o['nome']}.xlsx")})
+                             headers={'Content-Disposition': orc_mod.disposicao(f"produtividade_{o['nome']}.xlsx")})
 
 
 TIPO_NOME = {'vertical': 'Vertical', 'loteamento': 'Loteamento', 'horizontal': 'Horizontal'}

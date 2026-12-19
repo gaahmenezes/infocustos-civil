@@ -20,7 +20,7 @@ const U = 'http://localhost:8000';
   const itemEst = d.itens.find((i) => i.codigo === '100651'), itemEsc = d.itens.find((i) => i.codigo === '102276');
   ok(itemEst.principal === 'armador' && itemEsc.principal === 'operador de escavadeira', `Quem define: estaca ${itemEst.principal}, escavação ${itemEsc.principal}`);
   const corpo = () => p.textContent('#orc-corpo');
-  ok((await corpo()).includes('Acompanham'), 'Servente aparece só como quem acompanha quando o serviço tem profissional');
+  ok(!(await corpo()).includes('Profissionais') && !(await p.$('.prz-etapas')) && (d.acompanham || []).some((x) => /servente/i.test(x.nome)), 'Aba sem as tabelas de profissionais e de horas por etapa; servente segue só acompanhando');
   // sem prazo estimado, equipe, cronograma nem histograma: vários serviços correm ao mesmo tempo
   ok(!(await p.$('.gantt, .histograma, [data-prz-eq], [data-prz-junto], #prz-inicio, [data-prz-modo]')) && !/Prazo estimado/i.test(await corpo()),
     'A aba não tem prazo estimado da obra, cronograma nem histograma');
@@ -52,7 +52,7 @@ const U = 'http://localhost:8000';
   const href = await p.getAttribute('.prz-opcoes a.botao', 'href');
   ok(/produtividade=50/.test(href) && (await p.request.get(U + href)).ok(), 'Planilha do Excel com a produtividade informada');
   await p.fill('#prz-prod', '100'); await p.press('#prz-prod', 'Tab'); await p.waitForTimeout(300);
-  for (const [t, h2] of [['mo-valor', 'Mão de obra por etapa'], ['sintetico', 'Planilha orçamentária'], ['analitico', 'Orçamento analítico'], ['abc-mat', 'Curva ABC de materiais'], ['abc-serv', 'Curva ABC de serviços'], ['prazo', 'Mão de obra e prazo']]) {
+  for (const [t, h2] of [['mo-valor', 'Mão de obra por etapa'], ['sintetico', 'Planilha orçamentária'], ['analitico', 'Orçamento analítico'], ['abc-mat', 'Curva ABC de materiais'], ['abc-serv', 'Curva ABC de serviços'], ['prazo', 'Produtividade']]) {
     await p.goto(`${U}/#/orcamento/${o.id}/relatorio`); await p.waitForSelector('.rel-tipos');
     await p.check(`[name="rel-tipo"][value="${t}"]`); await p.waitForFunction((x) => [...document.querySelectorAll('.folha h2')].some((h) => h.textContent === x), h2);
     if (t === 'prazo') ok(!(await p.$('.rel-prz-prod')) && !/Produtividade por serviço/.test(await p.textContent('.folha')), 'Relatório de prazo sem a produtividade');

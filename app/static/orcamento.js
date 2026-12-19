@@ -241,7 +241,7 @@ async function abrirOrcamento(id, dados) {
   if (!ORC.atual || ORC.atual.id !== o.id || !o.etapas.some((e) => e.id === ORC.filtro)) ORC.filtro = null;
   ORC.atual = o; lembrar(o.id);
   if (ORC.aba === 'relatorio') { await window.desenharRelatorio(o); return; }
-  const abas = [['planilha', 'Planilha'], ['mapa', 'Mapa'], ['abc-servicos', 'Curva ABC de serviços'], ['abc-insumos', 'Curva ABC de insumos'], ['prazo', 'Mão de obra e prazo']];
+  const abas = [['planilha', 'Planilha'], ['mapa', 'Mapa'], ['abc-servicos', 'Curva ABC de serviços'], ['abc-insumos', 'Curva ABC de insumos'], ['prazo', 'Produtividade']];
   $('#detalhe').innerHTML = `<article class="ficha orc">
     <a class="voltar-lista" href="#/orcamentos"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 3 4.5 6l3 3" /></svg>Todos os orçamentos</a>
     <div class="orc-cab">

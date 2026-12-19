@@ -17,7 +17,7 @@ const TIPOS_REL = [['sintetico', 'Orçamento sintético', 'Resumo por etapa e pl
   ['abc-mat', 'Curva ABC de materiais', 'Materiais da obra inteira, das composições abertas até o insumo'],
   ['abc-serv', 'Curva ABC de serviços', 'Serviços do orçamento ordenados pelo valor'],
   ['mo-valor', 'Mão de obra por etapa', 'Só o valor da mão de obra de cada etapa, sintético ou analítico'],
-  ['prazo', 'Mão de obra e prazo', 'Horas de mão de obra por etapa e serviço, de quem define cada serviço']];
+  ['prazo', 'Produtividade', 'Horas de mão de obra por etapa e serviço, de quem define cada serviço']];
 try { const g = JSON.parse(localStorage.getItem('infocustos-relatorio') || '{}') || {}; REL.capa = g.capa !== false; if (g.moModo === 'analitico') REL.moModo = 'analitico'; if (TIPOS_REL.some((t) => t[0] === g.tipo)) REL.tipo = g.tipo; } catch (_) { /* padrão */ }
 // no papel, o percentual tem sempre uma casa (8,0% ao lado de 1,9%)
 const pct1 = new Intl.NumberFormat('pt-BR', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
